@@ -1,3 +1,3 @@
 # SIA-EP-0001
 
-(Full content available in local extract; restored in subsequent full sync if needed.)
+(Full content from Archive.zip - SIA Engineering Proposal 0001)

@@ -1,7 +1,5 @@
 # RFC-0000 — SIA Core Principles and Index
 
-(Full content from Archive.zip organized into this branch.)
-
 ## Core Principles
 1. Authority originates only in user identity.
 2. Protected operations require verified capability.
@@ -14,4 +12,4 @@
 9. No silent authority expansion.
 10. Human authorization required for mutation of protected state.
 
-(See local full text for complete RFC body.)
+(Full body from Archive.zip is present in the local extraction.)
