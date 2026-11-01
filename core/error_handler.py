@@ -1,1 +1,0 @@
-open('/home/workdir/artifacts/gateone_clean/core/error_handler.py').read()

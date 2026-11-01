@@ -1,1 +1,0 @@
-open('/home/workdir/artifacts/gateone_clean/modules/vault/sovereign_vault.py').read()
