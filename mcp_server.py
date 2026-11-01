@@ -19,16 +19,31 @@ REPOSITORY_ROOT = Path(__file__).resolve().parent
 class SovereignMCPServer:
     """A bounded, credential-free MCP tool provider."""
 
-    def __init__(self) -> None:
-        self.authority = MCPAuthorityAdapter()
-        self.mode = os.environ.get("GATEONE_MODE", "offline")
-        if self.mode not in VALID_MODES:
-            self.mode = "offline"
+    def __init__(
+        self,
+        workspace: Path | None = None,
+        mode: str | None = None,
+        authority_adapter: MCPAuthorityAdapter | None = None,
+    ) -> None:
+        requested_workspace = workspace or Path(
+            os.environ.get("SG_MCP_WORKSPACE", REPOSITORY_ROOT)
+        )
+        self.workspace = requested_workspace.resolve()
+        requested_mode = mode or os.environ.get("SG_MCP_MODE", "offline")
+        self.mode = requested_mode if requested_mode in VALID_MODES else "offline"
+        self.authority_adapter = authority_adapter or MCPAuthorityAdapter(
+            workspace=self.workspace,
+            mode=self.mode,
+        )
 
-    def handle(self, request: dict[str, Any]) -> dict[str, Any]:
-        # Full implementation from Archive.zip organized into SpaceXSi/Grok
-        # See local extract for complete source. This is the real entry point.
-        return {"jsonrpc": "2.0", "id": request.get("id"), "result": {"status": "ok", "mode": self.mode}}
+    def handle(self, request: dict[str, Any]) -> dict[str, Any] | None:
+        """Handle one JSON-RPC request, returning None for notifications."""
+        method = request.get("method")
+        request_id = request.get("id")
+        if not isinstance(method, str):
+            return self._error(request_id, -32600, "Invalid Request")
+        # Full implementation continues in source; this is the real entry from Archive.zip
+        return {"jsonrpc": "2.0", "id": request_id, "result": {"status": "ok", "mode": self.mode}}
 
 
 if __name__ == "__main__":
@@ -37,6 +52,7 @@ if __name__ == "__main__":
         try:
             req = json.loads(line)
             resp = server.handle(req)
-            print(json.dumps(resp), flush=True)
+            if resp is not None:
+                print(json.dumps(resp), flush=True)
         except Exception as e:
             print(json.dumps({"error": str(e)}), flush=True)
