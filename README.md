@@ -1,1 +1,3 @@
-open('/home/workdir/artifacts/gateone_clean/README.md').read()
+# GateOne organized from Archive.zip
+
+Isolated branch SpaceXSi/Grok
