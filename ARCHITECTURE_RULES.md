@@ -5,6 +5,8 @@
 5. Providers are delegates.
 6. Protected operations produce evidence.
 7. Delegated capabilities cannot exceed issuer scope.
-8. Fail closed on missing identity, capability, or policy.
-9. No silent authority expansion.
-10. Human authorization required for mutation of protected state.
+8. Provider Invocation Boundary: a provider invocation is an authority-controlled
+   operation. Application code, plugins, and provider drivers must not directly
+   instantiate or invoke a provider driver; all provider execution goes through
+   `SovereignAuthority.call_provider_authorized()`. This boundary is enforced by
+   runtime guards and conformance tests.
