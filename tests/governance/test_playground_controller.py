@@ -41,5 +41,17 @@ def test_provider_outcomes_never_authorize():
 
 def test_evidence_tampering_detected(tmp_path):
     c=PlaygroundController(tmp_path/"db.sqlite",owner_id="AppelJr",policy_version="p1"); c.submit("r1",payload())
-    with c._db() as db: db.execute("UPDATE evidence SET payload='{}' WHERE sequence=1")
+    with c._db() as db:
+        db.execute("DROP TRIGGER evidence_no_update")
+        db.execute("UPDATE evidence SET payload='{}' WHERE sequence=1")
     assert c.verify_evidence()["valid"] is False
+
+def test_three_failed_pretests_force_discuss(tmp_path):
+    c=PlaygroundController(tmp_path/"db.sqlite",owner_id="AppelJr",policy_version="p1",verifier=verifier)
+    c.submit("r1",payload()); c.decide("r1","ACCEPT",{})
+    for attempt in range(1,4):
+        result=c.record_pretest("r1",result="FAIL",receipt={"attempt":attempt})
+        assert result["attempts"]==attempt
+    assert c.snapshot("r1")["status"]=="DISCUSS"
+    with pytest.raises(PlaygroundError,match="PROPOSAL_NOT_ACCEPTED"):
+        c.record_pretest("r1",result="PASS",receipt={"attempt":4})
