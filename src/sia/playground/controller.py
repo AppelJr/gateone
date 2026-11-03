@@ -2,7 +2,6 @@
 from __future__ import annotations
 import hashlib, json, sqlite3
 from contextlib import contextmanager
-from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import StrEnum
@@ -73,6 +72,10 @@ class PlaygroundController:
             db.row_factory = sqlite3.Row
             db.execute("PRAGMA foreign_keys=ON")
             yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
         finally:
             db.close()
     @staticmethod
