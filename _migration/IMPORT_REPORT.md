@@ -32,3 +32,7 @@
 
 ## Conflict handling
 Canonical paths contain the archive version. Existing conflicting files remain under `_migration/originals/` with their original Git blob IDs. No conflicting original was discarded.
+
+## CI repair
+
+The pre-existing root `gateone.py` was a 63-byte hard-coded absolute-path loader that shadowed the `src/gateone/` package and caused pytest collection to fail. Its original blob is preserved at `_migration/originals/gateone.py`; the invalid root shim is removed so the installed `src/gateone/` package resolves correctly. This is a compatibility repair, not an archive file replacement.
