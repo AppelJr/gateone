@@ -53,7 +53,7 @@ class PlaygroundController:
         self.database=str(database); self.owner_id=owner_id; self.policy_version=policy_version; self.verifier=verifier
         with self._db() as db:
             db.executescript("""
-            CREATE TABLE IF NOT EXISTS requests(request_id TEXT PRIMARY KEY,payload TEXT NOT NULL,request_digest TEXT NOT NULL,status TEXT NOT NULL,pretest_status TEXT NOT NULL DEFAULT 'NOT_RUN',execution_receipt TEXT,promotion_status TEXT NOT NULL DEFAULT 'BLOCKED',created_at TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS requests(request_id TEXT PRIMARY KEY,payload TEXT NOT NULL,request_digest TEXT NOT NULL,status TEXT NOT NULL,pretest_status TEXT NOT NULL DEFAULT 'NOT_RUN',pretest_attempts INTEGER NOT NULL DEFAULT 0,execution_receipt TEXT,promotion_status TEXT NOT NULL DEFAULT 'BLOCKED',created_at TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS evidence(sequence INTEGER PRIMARY KEY AUTOINCREMENT,request_id TEXT NOT NULL REFERENCES requests(request_id),event_type TEXT NOT NULL,payload TEXT NOT NULL,timestamp TEXT NOT NULL,previous_hash TEXT NOT NULL,event_hash TEXT NOT NULL UNIQUE);
             CREATE TRIGGER IF NOT EXISTS evidence_no_update BEFORE UPDATE ON evidence BEGIN SELECT RAISE(ABORT,'append-only evidence'); END;
             CREATE TRIGGER IF NOT EXISTS evidence_no_delete BEFORE DELETE ON evidence BEGIN SELECT RAISE(ABORT,'append-only evidence'); END;
@@ -110,10 +110,18 @@ class PlaygroundController:
             db.execute("BEGIN IMMEDIATE"); row=db.execute("SELECT * FROM requests WHERE request_id=?",(request_id,)).fetchone()
             if row is None: raise PlaygroundError("REQUEST_NOT_FOUND")
             if row["status"]!="ACCEPTED": raise PlaygroundError("PROPOSAL_NOT_ACCEPTED")
-            status="ACCEPTED" if result=="PASS" else "PRETEST_BLOCKED"
-            db.execute("UPDATE requests SET pretest_status=?,status=? WHERE request_id=?",(result,status,request_id))
+            attempts = row["pretest_attempts"] + (1 if result == "FAIL" else 0)
+            if result == "PASS":
+                status = "ACCEPTED"
+            elif result == "FAIL" and attempts < 3:
+                status = "ACCEPTED"
+            elif result == "FAIL" and attempts >= 3:
+                status = "DISCUSS"
+            else:
+                status = "PRETEST_BLOCKED"
+            db.execute("UPDATE requests SET pretest_status=?,pretest_attempts=?,status=? WHERE request_id=?",(result,attempts,status,request_id))
             ev=self._append(db,request_id,"PRETEST_RESULT",{"result":result,"receipt":dict(receipt)})
-        return {"request_id":request_id,"pretest_status":result,"execution_eligible":result=="PASS","evidence":ev}
+        return {"request_id":request_id,"pretest_status":result,"attempts":attempts,"execution_eligible":result=="PASS","status":status,"evidence":ev}
     def authorize_execution(self,request_id,proof):
         with self._db() as db:
             db.execute("BEGIN IMMEDIATE"); row=db.execute("SELECT * FROM requests WHERE request_id=?",(request_id,)).fetchone()
