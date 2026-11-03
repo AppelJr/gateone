@@ -1,4 +1,5 @@
-# Sovereignty AI Gate
+[![Conformance Checks](https://github.com/AppelJr/gateone/actions/workflows/conformance.yml/badge.svg)](https://github.com/AppelJr/gateone/actions/workflows/conformance.yml) [![Python Tests](https://github.com/AppelJr/gateone/actions/workflows/tests.yml/badge.svg)](https://github.com/AppelJr/gateone/actions/workflows/tests.yml) [![Dashboard Lint](https://github.com/AppelJr/gateone/actions/workflows/dashboard-lint.yml/badge.svg)](https://github.com/AppelJr/gateone/actions/workflows/dashboard-lint.yml)
+# GateOne 
 
 @claude @codex @copilot @grok
 
