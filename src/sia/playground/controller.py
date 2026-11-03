@@ -1,6 +1,7 @@
 """Fail-closed owner-governed Playground state machine."""
 from __future__ import annotations
 import hashlib, json, sqlite3
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from enum import StrEnum
@@ -58,8 +59,21 @@ class PlaygroundController:
             CREATE TRIGGER IF NOT EXISTS evidence_no_update BEFORE UPDATE ON evidence BEGIN SELECT RAISE(ABORT,'append-only evidence'); END;
             CREATE TRIGGER IF NOT EXISTS evidence_no_delete BEFORE DELETE ON evidence BEGIN SELECT RAISE(ABORT,'append-only evidence'); END;
             """)
+    @contextmanager
     def _db(self):
-        db=sqlite3.connect(self.database); db.row_factory=sqlite3.Row; db.execute("PRAGMA foreign_keys=ON"); return db
+        """Yield a SQLite connection and always close it.
+
+        sqlite3.Connection.__exit__ commits or rolls back, but does NOT close
+        the connection. Explicit finally cleanup is required (notably Python
+        3.13 emits ResourceWarning for leaked connections).
+        """
+        db = sqlite3.connect(self.database)
+        try:
+            db.row_factory = sqlite3.Row
+            db.execute("PRAGMA foreign_keys=ON")
+            yield db
+        finally:
+            db.close()
     @staticmethod
     def _validate(payload:Mapping[str,Any])->dict[str,Any]:
         p=dict(payload); keys=("what","why","who","when","where","how","risk","reward","pros","cons")
