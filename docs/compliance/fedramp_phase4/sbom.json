@@ -2,55 +2,55 @@
   "components": [
     {
       "ecosystem": "npm",
+      "name": "eslint",
+      "version": "9.39.5",
+      "scope": "development",
       "integrity": "sha512-DgZS62aPLXKlnxILS/AYCoRvHaZeXceIzlXPkkGGzJWSow1aEk0lbTlxUSlyjC8jcaKxAdOnTDz+o1JFSBsyjw==",
       "lock_version": "9.39.5",
-      "name": "eslint",
-      "scope": "development",
-      "source": "package-lock.json",
-      "version": "9.39.5"
+      "source": "package-lock.json"
     },
     {
       "ecosystem": "pip",
       "name": "cryptography",
+      "version": "49.0.0",
       "scope": "runtime",
-      "source": "pyproject.toml",
-      "version": "49.0.0"
+      "source": "pyproject.toml"
     },
     {
       "ecosystem": "pip",
       "name": "jsonschema",
+      "version": "4.23.0",
       "scope": "optional",
-      "source": "pyproject.toml",
-      "version": "4.23.0"
+      "source": "pyproject.toml"
     },
     {
       "ecosystem": "pip",
       "name": "liboqs-python",
+      "version": "0.15.0",
       "scope": "optional",
-      "source": "pyproject.toml",
-      "version": "0.15.0"
+      "source": "pyproject.toml"
     },
     {
       "ecosystem": "pip",
       "name": "pytest",
+      "version": "9.1.1",
       "scope": "optional",
-      "source": "pyproject.toml",
-      "version": "9.1.1"
+      "source": "pyproject.toml"
     },
     {
       "ecosystem": "pip",
       "name": "pytest-cov",
+      "version": "7.1.0",
       "scope": "optional",
-      "source": "pyproject.toml",
-      "version": "7.1.0"
+      "source": "pyproject.toml"
     }
   ],
   "repository": "AppelJr/gateone",
   "schema": "Sovereignty-AI-Gate-SBOM-v1",
   "verification": {
+    "pyproject.toml.sha256": "e1dcb7cdc1280f0a8a1f8f4125950a10dbb417ece0ac0c8980449a4b802df002",
     "constraints/py312.txt.sha256": "a3eeb4536b95a2c18ad63edef195a54b6c2a1720e569f916a3b0886cfb55b072",
-    "package-lock.json.sha256": "4128b08e2cfd41c3ba8315e34ef43badae71b06055c5d405c796867cc27da5db",
     "package.json.sha256": "22481ca10fff2af29734af175fd1f913f9db7211b7c6143fc8b1df6ddc050d90",
-    "pyproject.toml.sha256": "e1dcb7cdc1280f0a8a1f8f4125950a10dbb417ece0ac0c8980449a4b802df002"
+    "package-lock.json.sha256": "4128b08e2cfd41c3ba8315e34ef43badae71b06055c5d405c796867cc27da5db"
   }
 }
