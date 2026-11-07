@@ -64,7 +64,7 @@ def make_server(
     *,
     policy: dict | None = None,
     workspace_executor: WorkspaceExecutor | None = None,
-    trusted_context: TrustedAuthorizationContext | None = None,
+    context_factory=None,
 ) -> tuple[SovereignMCPServer, SovereignAuthority]:
     authority = SovereignAuthority(
         owner_id="user:alice",
@@ -73,10 +73,9 @@ def make_server(
     authority.initialize()
 
     def context_provider(_operation, _resource):
-        return trusted_context or TrustedAuthorizationContext(
-            identity=None,
-            capability=None,
-        )
+        if context_factory is None:
+            return TrustedAuthorizationContext(identity=None, capability=None)
+        return context_factory(authority)
 
     adapter = MCPAuthorityAdapter(
         workspace=workspace,
@@ -203,7 +202,9 @@ def test_workspace_tools_deny_missing_expired_and_revoked_capabilities(tmp_path:
 
     missing_server, _ = make_server(
         tmp_path,
-        trusted_context=TrustedAuthorizationContext(identity=identity, capability=None),
+        context_factory=lambda current: TrustedAuthorizationContext(
+            identity=current.identity_context(), capability=None
+        ),
     )
     missing = tool_payload(missing_server, "workspace_read", {"path": "notes.txt"})
     assert missing["decision"] == "MISSING_CAPABILITY"
@@ -219,8 +220,8 @@ def test_workspace_tools_deny_missing_expired_and_revoked_capabilities(tmp_path:
 
     revoked_server, _ = make_server(
         tmp_path,
-        trusted_context=trusted_context(
-            authority, scopes=["workspace.read"], revoked=True
+        context_factory=lambda current: trusted_context(
+            current, scopes=["workspace.read"], revoked=True
         ),
     )
     revoked = tool_payload(revoked_server, "workspace_read", {"path": "notes.txt"})
@@ -233,7 +234,7 @@ def test_workspace_policy_denial_is_recorded(tmp_path: Path) -> None:
     authority.initialize()
     server, authority = make_server(
         tmp_path,
-        trusted_context=trusted_context(authority, scopes=["workspace.read"]),
+        context_factory=lambda current: trusted_context(current, scopes=["workspace.read"]),
     )
 
     denial = tool_payload(server, "workspace_read", {"path": "notes.txt"})
@@ -257,7 +258,7 @@ def test_workspace_read_succeeds_only_after_authorization_and_records_evidence(t
     server, authority = make_server(
         tmp_path,
         policy=allow_policy(ProtectedOperation.WORKSPACE_READ),
-        trusted_context=trusted_context(authority, scopes=["workspace.read"]),
+        context_factory=lambda current: trusted_context(current, scopes=["workspace.read"]),
     )
 
     result = tool_payload(server, "workspace_read", {"path": "notes.txt"})
@@ -280,7 +281,7 @@ def test_workspace_list_is_governed_and_filters_sensitive_files(tmp_path: Path) 
     server, authority = make_server(
         tmp_path,
         policy=allow_policy(ProtectedOperation.WORKSPACE_LIST),
-        trusted_context=trusted_context(authority, scopes=["workspace.list"]),
+        context_factory=lambda current: trusted_context(current, scopes=["workspace.list"]),
     )
 
     result = tool_payload(server, "workspace_list")
@@ -304,7 +305,7 @@ def test_workspace_read_rejects_traversal_symlinks_hidden_and_oversized_files(tm
     server, _ = make_server(
         tmp_path,
         policy=allow_policy(ProtectedOperation.WORKSPACE_READ),
-        trusted_context=trusted_context(authority, scopes=["workspace.read"]),
+        context_factory=lambda current: trusted_context(current, scopes=["workspace.read"]),
     )
 
     hidden = tool_payload(server, "workspace_read", {"path": ".env"})
@@ -328,7 +329,7 @@ def test_workspace_analyze_is_governed_read_only_and_audited(tmp_path: Path) -> 
     server, authority = make_server(
         tmp_path,
         policy=allow_policy(ProtectedOperation.WORKSPACE_ANALYZE),
-        trusted_context=trusted_context(authority, scopes=["workspace.analyze"]),
+        context_factory=lambda current: trusted_context(current, scopes=["workspace.analyze"]),
     )
 
     result = tool_payload(server, "workspace_analyze", {"path": "broken.py"})
@@ -348,7 +349,7 @@ def test_repo_status_never_claims_clean_without_worktree_evidence(tmp_path: Path
     server, _ = make_server(
         tmp_path,
         policy=allow_policy(ProtectedOperation.WORKSPACE_REPO_STATUS),
-        trusted_context=trusted_context(authority, scopes=["workspace.repo_status"]),
+        context_factory=lambda current: trusted_context(current, scopes=["workspace.repo_status"]),
     )
 
     result = tool_payload(server, "workspace_repo_status")
