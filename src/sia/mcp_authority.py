@@ -366,7 +366,7 @@ class MCPAuthorityAdapter:
             raise ValueError("Unsupported tool arguments")
         if name == "sovereignty_status":
             hardware_backed = bool(
-                getattr(self.authority._identity.root_of_trust.identity, "hardware_backed", False)
+                getattr(self.authority.identity_context(), "hardware_backed", False)
             )
             return MCPCallResult(
                 {
