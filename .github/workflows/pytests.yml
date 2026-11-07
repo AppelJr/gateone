@@ -4,7 +4,7 @@ on:
   push:
     branches: ["main", "copilot/**", "feature/**"]
   pull_request:
-    branches: ["main"]
+    branches: ["main", "copilot/**", "GPT", "Grok"]
 
 permissions:
   contents: read
@@ -30,10 +30,12 @@ jobs:
           pip install -c constraints/py312.txt -e ".[dev]"
 
       - name: Run tests
-        run: pytest --tb=short -q
+        run: |
+          pytest --tb=short -q
 
       - name: Run tests with coverage
-        run: pytest --cov=sia --cov-report=term-missing -q
+        run: |
+          pytest --cov=sia --cov-report=term-missing -q
 
   dependency-hardening:
     runs-on: ubuntu-latest
@@ -59,10 +61,13 @@ jobs:
           npm ci
 
       - name: Validate dependency policy
-        run: python scripts/check_dependency_policy.py
+        run: |
+          python scripts/check_dependency_policy.py
 
       - name: Validate SBOM is current
-        run: python scripts/generate_sbom.py --check docs/compliance/fedramp_phase4/sbom.json
+        run: |
+          python scripts/generate_sbom.py --check docs/compliance/fedramp_phase4/sbom.json
 
       - name: Validate cloud and CI security config
-        run: python scripts/validate_cloud_config.py
+        run: |
+          python scripts/validate_cloud_config.py
