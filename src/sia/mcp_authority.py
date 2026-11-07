@@ -125,7 +125,10 @@ class WorkspaceExecutor:
             if metadata.st_size > MAX_FILE_BYTES:
                 raise ValueError(f"File exceeds {MAX_FILE_BYTES} byte read limit")
             with os.fdopen(descriptor, "r", encoding="utf-8", closefd=False) as stream:
-                return stream.read(MAX_FILE_BYTES + 1)
+                content = stream.read(MAX_FILE_BYTES + 1)
+            if len(content.encode("utf-8")) > MAX_FILE_BYTES:
+                raise ValueError(f"File exceeds {MAX_FILE_BYTES} byte read limit")
+            return content
         finally:
             os.close(descriptor)
 
