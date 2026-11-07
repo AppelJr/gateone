@@ -5,7 +5,7 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 from sia.audit.recorder import AuditRecorder
 from sia.authority_gate import CapabilityRecord, IdentityContext, OperationRequest, ProtectedOperation
@@ -168,12 +168,20 @@ class MCPAuthorityAdapter:
         authority: SovereignAuthority | None = None,
         workspace_executor: WorkspaceExecutor | None = None,
         audit_recorder: AuditRecorder | None = None,
+        identity_resolver: Callable[[dict[str, Any]], IdentityContext | None] | None = None,
+        capability_resolver: Callable[[dict[str, Any]], Any | None] | None = None,
+        parent_capability_resolver: Callable[[dict[str, Any]], Any | None] | None = None,
     ) -> None:
         self.workspace = workspace.resolve()
         self.mode = mode
         self.authority = authority or self._build_default_authority()
         self.workspace_executor = workspace_executor or WorkspaceExecutor(self.workspace)
         self.audit_recorder = audit_recorder or AuditRecorder(self.authority.ledger)
+        # Resolvers are trusted host-side dependencies. JSON-RPC fields are
+        # untrusted claims and are never promoted directly into authority.
+        self.identity_resolver = identity_resolver
+        self.capability_resolver = capability_resolver
+        self.parent_capability_resolver = parent_capability_resolver
 
     @staticmethod
     def _build_default_authority() -> SovereignAuthority:
@@ -241,9 +249,17 @@ class MCPAuthorityAdapter:
                 }
             )
 
-        identity = self._coerce_identity(params.get("identity"))
-        capability = self._coerce_capability(params.get("capability"))
-        parent_capability = self._coerce_capability(params.get("parent_capability"))
+        identity = self._coerce_identity(
+            self.identity_resolver(params) if self.identity_resolver is not None else None
+        )
+        capability = self._coerce_capability(
+            self.capability_resolver(params) if self.capability_resolver is not None else None
+        )
+        parent_capability = self._coerce_capability(
+            self.parent_capability_resolver(params)
+            if self.parent_capability_resolver is not None
+            else None
+        )
         request = OperationRequest(
             operation=self._WORKSPACE_OPERATIONS[name],
             identity=identity,
@@ -268,6 +284,31 @@ class MCPAuthorityAdapter:
                 payload=denial,
             )
             return MCPCallResult(denial, is_error=True)
+        # Write-ahead admission evidence: the read-only capability must not
+        # execute unless its authorization decision is durably recorded.
+        admission = self._decision_payload(
+            request_id=request_id,
+            request=request,
+            decision=decision,
+            result="admitted",
+        )
+        try:
+            self.audit_recorder.record_mcp_operation(
+                actor_id=request.requester_id or "anonymous",
+                event_type="mcp.operation",
+                payload=admission,
+            )
+        except Exception:
+            return MCPCallResult(
+                {
+                    "request_id": request_id,
+                    "decision": "AUDIT_FAILURE",
+                    "result": "denied",
+                    "failure_reason": "Required admission evidence could not be committed",
+                },
+                is_error=True,
+            )
+
         try:
             payload = self.workspace_executor.execute(name, arguments)
         except (OSError, UnicodeDecodeError, ValueError) as error:
@@ -307,67 +348,16 @@ class MCPAuthorityAdapter:
     def _coerce_identity(raw_identity: Any | None) -> IdentityContext | None:
         if raw_identity is None or isinstance(raw_identity, IdentityContext):
             return raw_identity
-        if not isinstance(raw_identity, dict):
-            raise ValueError("Identity context must be an object")
-        identity_id = raw_identity.get("identity_id")
-        verified = raw_identity.get("verified")
-        device_id = raw_identity.get("device_id")
-        if not isinstance(identity_id, str) or not identity_id:
-            raise ValueError("Identity context requires a non-empty identity_id")
-        if not isinstance(verified, bool):
-            raise ValueError("Identity context requires a verified boolean")
-        if device_id is not None and not isinstance(device_id, str):
-            raise ValueError("Identity context device_id must be a string")
-        metadata = raw_identity.get("metadata", {})
-        if not isinstance(metadata, dict):
-            raise ValueError("Identity context metadata must be an object")
-        return IdentityContext(
-            identity_id=identity_id,
-            device_id=device_id,
-            verified=verified,
-            metadata=dict(metadata),
+        raise ValueError(
+            "Identity context must come from a trusted host-side identity resolver"
         )
 
     @staticmethod
     def _coerce_capability(raw_capability: Any | None) -> CapabilityRecord | Any | None:
         if raw_capability is None or isinstance(raw_capability, CapabilityRecord):
             return raw_capability
-        if not isinstance(raw_capability, dict):
-            return raw_capability
-        capability_id = raw_capability.get("capability_id")
-        owner_identity = raw_capability.get("owner_identity")
-        scopes = raw_capability.get("scopes")
-        if not isinstance(capability_id, str) or not capability_id:
-            raise ValueError("Capability requires a non-empty capability_id")
-        if not isinstance(owner_identity, str) or not owner_identity:
-            raise ValueError("Capability requires a non-empty owner_identity")
-        if not isinstance(scopes, list) or not all(isinstance(scope, str) for scope in scopes):
-            raise ValueError("Capability scopes must be a list of strings")
-        expires_at = raw_capability.get("expires_at")
-        if expires_at is not None and not isinstance(expires_at, (str, int)):
-            raise ValueError("Capability expires_at must be a string or integer timestamp")
-        revoked = raw_capability.get("revoked", False)
-        if not isinstance(revoked, bool):
-            raise ValueError("Capability revoked must be a boolean")
-        provider_id = raw_capability.get("provider_id")
-        issuer_device = raw_capability.get("issuer_device")
-        parent_capability_id = raw_capability.get("parent_capability_id")
-        for value, label in (
-            (provider_id, "provider_id"),
-            (issuer_device, "issuer_device"),
-            (parent_capability_id, "parent_capability_id"),
-        ):
-            if value is not None and not isinstance(value, str):
-                raise ValueError(f"Capability {label} must be a string")
-        return CapabilityRecord(
-            capability_id=capability_id,
-            owner_identity=owner_identity,
-            scopes=frozenset(scopes),
-            provider_id=provider_id,
-            issuer_device=issuer_device,
-            expires_at=expires_at,
-            revoked=revoked,
-            parent_capability_id=parent_capability_id,
+        raise ValueError(
+            "Capability must come from a trusted host-side capability resolver"
         )
 
     @staticmethod
