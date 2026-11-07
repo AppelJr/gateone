@@ -3,37 +3,43 @@ from __future__ import annotations
 import ast
 import json
 import os
-import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
 from sia.audit.recorder import AuditRecorder
-from sia.authority import SovereignAuthority
 from sia.authority_gate import (
     CapabilityRecord,
     IdentityContext,
     OperationRequest,
     ProtectedOperation,
 )
+from sia.authority import SovereignAuthority
 
 MAX_FILE_BYTES = 1_000_000
 MAX_LIST_RESULTS = 200
 MAX_DIRECTORY_ENTRIES = 5_000
 MAX_RELATIVE_PATH_LENGTH = 4_096
-MAX_REQUEST_ID_LENGTH = 128
-SENSITIVE_SUFFIXES = frozenset({".key", ".pem", ".p12", ".pfx", ".token", ".p8"})
-SENSITIVE_NAMES = frozenset({"id_rsa", "id_ed25519", "credentials", "credentials.json"})
+SENSITIVE_SUFFIXES = frozenset(
+    {".key", ".pem", ".p12", ".pfx", ".token", ".p8"}
+)
+SENSITIVE_NAMES = frozenset(
+    {"id_rsa", "id_ed25519", "credentials", "credentials.json"}
+)
 
 
 @dataclass(frozen=True)
 class TrustedAuthorizationContext:
-    """Server-resolved authority material; never deserialize this from MCP params."""
+    """Identity and capability resolved by a trusted server-side provider.
+
+    Instances must be created by the local authentication/capability boundary.
+    They are never deserialized from MCP request parameters.
+    """
 
     identity: IdentityContext | None
-    capability: CapabilityRecord | None
-    parent_capability: CapabilityRecord | None = None
+    capability: CapabilityRecord | Any | None
+    parent_capability: CapabilityRecord | Any | None = None
 
 
 AuthorizationContextProvider = Callable[
@@ -51,7 +57,7 @@ class MCPCallResult:
             "content": [
                 {
                     "type": "text",
-                    "text": json.dumps(self.payload, sort_keys=True, separators=(",", ":")),
+                    "text": json.dumps(self.payload, sort_keys=True),
                 }
             ]
         }
@@ -61,10 +67,10 @@ class MCPCallResult:
 
 
 class WorkspaceExecutor:
-    """Bounded, read-only workspace operations. No shell, writes, or network access."""
+    """Bounded, read-only workspace operations."""
 
     def __init__(self, workspace: Path) -> None:
-        self.workspace = workspace.expanduser().resolve(strict=True)
+        self.workspace = Path(workspace).expanduser().resolve(strict=True)
         if not self.workspace.is_dir():
             raise ValueError("Configured workspace must be an existing directory")
 
@@ -80,10 +86,14 @@ class WorkspaceExecutor:
         raise ValueError(f"Unknown workspace tool: {tool_name}")
 
     def _resolve_workspace_path(self, relative_path: Any) -> Path:
-        if not isinstance(relative_path, str) or not relative_path:
-            raise ValueError("A non-empty relative path is required")
-        if len(relative_path) > MAX_RELATIVE_PATH_LENGTH or "\x00" in relative_path:
-            raise ValueError("Path is invalid or exceeds the path length limit")
+        if (
+            not isinstance(relative_path, str)
+            or not relative_path
+            or len(relative_path) > MAX_RELATIVE_PATH_LENGTH
+            or "\x00" in relative_path
+        ):
+            raise ValueError("A valid non-empty relative path is required")
+
         requested = Path(relative_path)
         if requested.is_absolute() or any(part == ".." for part in requested.parts):
             raise ValueError("Path must remain within the configured workspace")
@@ -96,11 +106,15 @@ class WorkspaceExecutor:
             current = current / part
             if current.is_symlink():
                 raise ValueError("Symbolic links are not accessible")
+
         resolved = candidate.resolve(strict=False)
         try:
             resolved.relative_to(self.workspace)
         except ValueError as error:
-            raise ValueError("Path must remain within the configured workspace") from error
+            raise ValueError(
+                "Path must remain within the configured workspace"
+            ) from error
+
         if self._is_restricted(resolved) or any(
             part.startswith(".") for part in requested.parts if part not in {"", "."}
         ):
@@ -108,14 +122,18 @@ class WorkspaceExecutor:
         return resolved
 
     def _is_restricted(self, path: Path) -> bool:
-        relative = path.relative_to(self.workspace)
+        try:
+            relative = path.relative_to(self.workspace)
+        except ValueError:
+            return True
         return (
             any(part.startswith(".") for part in relative.parts)
             or path.suffix.lower() in SENSITIVE_SUFFIXES
             or path.name.lower() in SENSITIVE_NAMES
         )
 
-    def _read_text_bounded(self, file_path: Path) -> str:
+    @staticmethod
+    def _read_bounded(file_path: Path) -> str:
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0)
         descriptor = os.open(file_path, flags)
         try:
@@ -123,12 +141,24 @@ class WorkspaceExecutor:
             if not stat.S_ISREG(metadata.st_mode):
                 raise ValueError("Path is not a regular file")
             if metadata.st_size > MAX_FILE_BYTES:
-                raise ValueError(f"File exceeds {MAX_FILE_BYTES} byte read limit")
-            with os.fdopen(descriptor, "r", encoding="utf-8", closefd=False) as stream:
-                content = stream.read(MAX_FILE_BYTES + 1)
-            if len(content.encode("utf-8")) > MAX_FILE_BYTES:
-                raise ValueError(f"File exceeds {MAX_FILE_BYTES} byte read limit")
-            return content
+                raise ValueError(
+                    f"File exceeds {MAX_FILE_BYTES} byte read limit"
+                )
+
+            chunks: list[bytes] = []
+            remaining = MAX_FILE_BYTES + 1
+            while remaining:
+                chunk = os.read(descriptor, min(65_536, remaining))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                remaining -= len(chunk)
+            raw = b"".join(chunks)
+            if len(raw) > MAX_FILE_BYTES:
+                raise ValueError(
+                    f"File exceeds {MAX_FILE_BYTES} byte read limit"
+                )
+            return raw.decode("utf-8")
         finally:
             os.close(descriptor)
 
@@ -145,12 +175,14 @@ class WorkspaceExecutor:
         pending = [directory]
         visited = 0
         truncated = False
+
         while pending:
             current = pending.pop()
             try:
                 entries = list(os.scandir(current))
             except OSError:
                 continue
+
             for entry in entries:
                 visited += 1
                 if visited > MAX_DIRECTORY_ENTRIES:
@@ -165,22 +197,21 @@ class WorkspaceExecutor:
                     elif entry.is_file(follow_symlinks=False):
                         item = Path(entry.path)
                         if not self._is_restricted(item):
-                            files.append(str(item.relative_to(self.workspace)))
+                            files.append(
+                                str(item.relative_to(self.workspace))
+                            )
                             if len(files) >= MAX_LIST_RESULTS:
                                 truncated = bool(pending or len(entries) > 0)
                                 pending.clear()
                                 break
                 except OSError:
                     continue
+
         return {"files": sorted(files), "truncated": truncated}
 
     def _read_workspace(self, relative_path: Any) -> dict[str, str]:
         file_path = self._resolve_workspace_path(relative_path)
-        if not file_path.is_file():
-            raise ValueError("Path is not a file")
-        content = self._read_text_bounded(file_path)
-        if len(content.encode("utf-8")) > MAX_FILE_BYTES:
-            raise ValueError(f"File exceeds {MAX_FILE_BYTES} byte read limit")
+        content = self._read_bounded(file_path)
         return {
             "path": str(file_path.relative_to(self.workspace)),
             "content": content,
@@ -188,15 +219,13 @@ class WorkspaceExecutor:
 
     def _analyze_workspace(self, relative_path: Any) -> dict[str, Any]:
         file_path = self._resolve_workspace_path(relative_path)
-        if not file_path.is_file():
-            raise ValueError("Path is not a file")
-        content = self._read_text_bounded(file_path)
+        content = self._read_bounded(file_path)
         diagnostics = [
             {"rule": "trailing-whitespace", "line": line_number}
             for line_number, line in enumerate(content.splitlines(), start=1)
             if line.rstrip() != line
         ]
-        if file_path.suffix.lower() == ".py":
+        if file_path.suffix == ".py":
             try:
                 ast.parse(content, filename=str(file_path))
             except SyntaxError as error:
@@ -211,64 +240,56 @@ class WorkspaceExecutor:
         return {
             "path": str(file_path.relative_to(self.workspace)),
             "diagnostics": diagnostics,
-            "writeAccess": "disabled; diagnostics are read-only",
+            "writeAccess": (
+                "disabled; review and apply fixes explicitly in the agent branch"
+            ),
         }
 
     def _repo_status(self) -> dict[str, Any]:
-        status: dict[str, Any] = {
+        status = {
             "branch": "unknown",
             "commit": "unknown",
             "staged_count": None,
             "unstaged_count": None,
             "untracked_count": None,
             "clean": None,
+            "working_tree_status": "unverified",
             "workspace": str(self.workspace),
             "shell_access": "disabled; repository status is read-only",
             "status_source": "git-metadata-only",
-            "working_tree_status": "unverified",
         }
         git_dir = self.workspace / ".git"
         if not git_dir.is_dir() or git_dir.is_symlink():
-            status["status_source"] = "git-metadata-unavailable"
             return status
 
         head_path = git_dir / "HEAD"
+        if not head_path.is_file() or head_path.is_symlink():
+            return status
         try:
-            head = head_path.read_text("utf-8").strip()
-        except (OSError, UnicodeDecodeError):
-            status["status_source"] = "git-metadata-unavailable"
+            head = self._read_bounded(head_path).strip()
+        except (OSError, UnicodeDecodeError, ValueError):
+            return status
+        if not head:
             return status
 
         if head.startswith("ref: "):
-            ref = head[5:].strip()
-            if not re.fullmatch(r"refs/heads/[A-Za-z0-9._/-]+", ref) or ".." in ref.split("/"):
-                status["status_source"] = "invalid-git-head"
-                return status
-            ref_path = (git_dir / ref).resolve(strict=False)
-            try:
-                ref_path.relative_to(git_dir.resolve())
-            except ValueError:
-                status["status_source"] = "invalid-git-ref"
-                return status
-            status["branch"] = ref.removeprefix("refs/heads/")
-            try:
-                commit = ref_path.read_text("ascii").strip()
-            except (OSError, UnicodeDecodeError):
-                commit = ""
-            if re.fullmatch(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}", commit):
-                status["commit"] = commit.lower()
+            ref = head.removeprefix("ref: ").strip()
+            status["branch"] = ref.split("/", maxsplit=2)[-1] or "unknown"
+            ref_path = git_dir / ref
+            if ref_path.is_file() and not ref_path.is_symlink():
+                try:
+                    status["commit"] = self._read_bounded(ref_path).strip() or "unknown"
+                except (OSError, UnicodeDecodeError, ValueError):
+                    pass
             return status
 
-        if re.fullmatch(r"[0-9a-fA-F]{40}|[0-9a-fA-F]{64}", head):
-            status["branch"] = "detached"
-            status["commit"] = head.lower()
-        else:
-            status["status_source"] = "invalid-git-head"
+        status["branch"] = "detached"
+        status["commit"] = head
         return status
 
 
 class MCPAuthorityAdapter:
-    """Map MCP tools to GateOne authorization; trust context is injected server-side."""
+    """Translate MCP tool calls into governed authority operations."""
 
     _TOOL_ARGUMENTS = {
         "sovereignty_status": set(),
@@ -294,7 +315,9 @@ class MCPAuthorityAdapter:
         audit_recorder: AuditRecorder | None = None,
         authorization_context_provider: AuthorizationContextProvider | None = None,
     ) -> None:
-        self.workspace = workspace.expanduser().resolve(strict=True)
+        self.workspace = Path(workspace).expanduser().resolve(strict=True)
+        if not self.workspace.is_dir():
+            raise ValueError("Configured workspace must be an existing directory")
         self.mode = mode
         self.authority = authority or self._build_default_authority()
         self.workspace_executor = workspace_executor or WorkspaceExecutor(self.workspace)
@@ -311,27 +334,46 @@ class MCPAuthorityAdapter:
 
     def tools(self) -> list[dict[str, Any]]:
         return [
-            self._tool("sovereignty_status", "Report local server security boundaries.", {}),
+            self._tool(
+                "sovereignty_status",
+                "Report local server security boundaries.",
+                {},
+            ),
             self._tool(
                 "workspace_list",
                 "List non-hidden, non-sensitive files in the local workspace.",
-                {"path": {"type": "string", "description": "Optional relative directory."}},
+                {
+                    "path": {
+                        "type": "string",
+                        "description": "Optional relative directory.",
+                    }
+                },
             ),
             self._tool(
                 "workspace_read",
                 "Read a bounded UTF-8 text file from the local workspace.",
-                {"path": {"type": "string", "description": "Required relative file path."}},
+                {
+                    "path": {
+                        "type": "string",
+                        "description": "Required relative file path.",
+                    }
+                },
                 required=["path"],
             ),
             self._tool(
                 "workspace_analyze",
                 "Produce read-only syntax and whitespace diagnostics for a workspace file.",
-                {"path": {"type": "string", "description": "Required relative file path."}},
+                {
+                    "path": {
+                        "type": "string",
+                        "description": "Required relative file path.",
+                    }
+                },
                 required=["path"],
             ),
             self._tool(
                 "workspace_repo_status",
-                "Report Git metadata without claiming working-tree cleanliness.",
+                "Report bounded repository metadata without exposing shell access.",
                 {},
             ),
         ]
@@ -350,11 +392,13 @@ class MCPAuthorityAdapter:
         }
         if required:
             schema["required"] = required
-        return {"name": name, "description": description, "inputSchema": schema}
+        return {
+            "name": name,
+            "description": description,
+            "inputSchema": schema,
+        }
 
     def call_tool(self, request_id: Any, params: dict[str, Any]) -> MCPCallResult:
-        if set(params) - {"name", "arguments"}:
-            raise ValueError("Unsupported MCP tool parameters")
         name = params.get("name")
         arguments = params.get("arguments", {})
         if not isinstance(name, str) or not isinstance(arguments, dict):
@@ -364,56 +408,54 @@ class MCPAuthorityAdapter:
             raise ValueError(f"Unknown tool: {name}")
         if set(arguments) - allowed_arguments:
             raise ValueError("Unsupported tool arguments")
+
         if name == "sovereignty_status":
-            hardware_backed = bool(
-                getattr(self.authority.identity_context(), "hardware_backed", False)
-            )
             return MCPCallResult(
                 {
                     "mode": self.mode,
                     "workspace": str(self.workspace),
                     "network": "disabled by this MCP server",
                     "credentials": "not accepted, stored, or transmitted",
-                    "authority_trust": (
-                        "hardware-backed" if hardware_backed else "software-backed; not production attestation"
+                    "authorization_context": (
+                        "configured"
+                        if self.authorization_context_provider is not None
+                        else "not configured; protected tools deny"
                     ),
                 }
             )
 
         operation = self._WORKSPACE_OPERATIONS[name]
         resource_id = self._resource_id(name, arguments)
-        trusted_context = TrustedAuthorizationContext(identity=None, capability=None)
+        context: TrustedAuthorizationContext | None = None
         context_error: str | None = None
         if self.authorization_context_provider is not None:
             try:
-                supplied = self.authorization_context_provider(operation, resource_id)
-                if not isinstance(supplied, TrustedAuthorizationContext):
-                    raise TypeError("Authorization context provider returned an invalid type")
-                trusted_context = supplied
-            except Exception as error:
-                # Fail closed. Never fall back to identity or capability supplied by the caller.
-                context_error = type(error).__name__
+                supplied_context = self.authorization_context_provider(
+                    operation, resource_id
+                )
+                if isinstance(supplied_context, TrustedAuthorizationContext):
+                    context = supplied_context
+                else:
+                    context_error = "Authorization context provider returned an invalid type"
+            except Exception:
+                context_error = "Trusted authorization context is unavailable"
 
+        if context is None:
+            context = TrustedAuthorizationContext(
+                identity=None,
+                capability=None,
+                parent_capability=None,
+            )
+
+        identity = context.identity
         request = OperationRequest(
             operation=operation,
-            identity=trusted_context.identity,
-            capability=trusted_context.capability,
-            parent_capability=trusted_context.parent_capability,
-            requester_id=(
-                trusted_context.identity.identity_id
-                if trusted_context.identity is not None
-                else ""
-            ),
+            identity=identity,
+            capability=context.capability,
+            parent_capability=context.parent_capability,
+            requester_id=identity.identity_id if identity is not None else "",
             resource_id=resource_id,
-            metadata={
-                "tool_name": name,
-                "arguments": dict(arguments),
-                "authorization_context": (
-                    "server-injected" if context_error is None and self.authorization_context_provider
-                    else "unavailable"
-                ),
-                **({"authorization_context_error": context_error} if context_error else {}),
-            },
+            metadata={"tool_name": name},
         )
         decision = self.authority.authorize_operation(request)
         if not decision.allowed:
@@ -422,7 +464,7 @@ class MCPAuthorityAdapter:
                 request=request,
                 decision=decision,
                 result="denied",
-                failure_reason=decision.reason,
+                failure_reason=context_error or decision.reason,
             )
             self.audit_recorder.record_mcp_operation(
                 actor_id=request.requester_id or "anonymous",
@@ -433,7 +475,7 @@ class MCPAuthorityAdapter:
 
         try:
             payload = self.workspace_executor.execute(name, arguments)
-        except (OSError, RuntimeError, UnicodeDecodeError, ValueError) as error:
+        except (OSError, UnicodeDecodeError, ValueError) as error:
             failure = self._decision_payload(
                 request_id=request_id,
                 request=request,
