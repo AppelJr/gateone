@@ -196,10 +196,6 @@ def test_workspace_tools_deny_without_server_resolved_identity_and_capability(tm
 
 def test_workspace_tools_deny_missing_expired_and_revoked_capabilities(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
-    authority = SovereignAuthority(owner_id="user:alice")
-    authority.initialize()
-    identity = authority.identity_context()
-
     missing_server, _ = make_server(
         tmp_path,
         context_factory=lambda current: TrustedAuthorizationContext(
@@ -209,12 +205,14 @@ def test_workspace_tools_deny_missing_expired_and_revoked_capabilities(tmp_path:
     missing = tool_payload(missing_server, "workspace_read", {"path": "notes.txt"})
     assert missing["decision"] == "MISSING_CAPABILITY"
 
-    expired_context = trusted_context(
-        authority,
-        scopes=["workspace.read"],
-        expires_at=int((datetime.now(timezone.utc) - timedelta(seconds=1)).timestamp()),
+    expired_server, _ = make_server(
+        tmp_path,
+        context_factory=lambda current: trusted_context(
+            current,
+            scopes=["workspace.read"],
+            expires_at=int((datetime.now(timezone.utc) - timedelta(seconds=1)).timestamp()),
+        ),
     )
-    expired_server, _ = make_server(tmp_path, trusted_context=expired_context)
     expired = tool_payload(expired_server, "workspace_read", {"path": "notes.txt"})
     assert expired["decision"] == "EXPIRED_CAPABILITY"
 
@@ -230,8 +228,6 @@ def test_workspace_tools_deny_missing_expired_and_revoked_capabilities(tmp_path:
 
 def test_workspace_policy_denial_is_recorded(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
-    authority = SovereignAuthority(owner_id="user:alice")
-    authority.initialize()
     server, authority = make_server(
         tmp_path,
         context_factory=lambda current: trusted_context(current, scopes=["workspace.read"]),
