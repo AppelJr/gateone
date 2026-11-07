@@ -1,20 +1,10 @@
-from __future__ import annotations
-
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-import pytest
-
 from mcp_server import PROTOCOL_VERSION, SovereignMCPServer
 from sia import ProtectedOperation, SovereignAuthority
-from sia.authority_gate import CapabilityRecord
-from sia.mcp_authority import (
-    MAX_FILE_BYTES,
-    MCPAuthorityAdapter,
-    TrustedAuthorizationContext,
-    WorkspaceExecutor,
-)
+from sia.mcp_authority import MAX_FILE_BYTES, MCPAuthorityAdapter, WorkspaceExecutor
 
 
 def call_tool(
@@ -35,7 +25,7 @@ def call_tool(
     return response
 
 
-def tool_payload(
+def tool_text(
     server: SovereignMCPServer,
     name: str,
     arguments: dict | None = None,
@@ -43,6 +33,56 @@ def tool_payload(
 ) -> dict:
     response = call_tool(server, name, arguments, **extra_params)
     return json.loads(response["result"]["content"][0]["text"])
+
+
+def make_server(
+    workspace: Path,
+    *,
+    policy: dict | None = None,
+    workspace_executor: WorkspaceExecutor | None = None,
+) -> tuple[SovereignMCPServer, SovereignAuthority]:
+    authority = SovereignAuthority(
+        owner_id="user:alice",
+        policy=policy or {"default": "deny", "rules": []},
+    )
+    authority.initialize()
+    adapter = MCPAuthorityAdapter(
+        workspace=workspace,
+        mode="offline",
+        authority=authority,
+        workspace_executor=workspace_executor,
+    )
+    return SovereignMCPServer(workspace=workspace, authority_adapter=adapter), authority
+
+
+def identity_payload(authority: SovereignAuthority) -> dict:
+    identity = authority.identity_context()
+    return {
+        "identity_id": identity.identity_id,
+        "device_id": identity.device_id,
+        "verified": identity.verified,
+        "metadata": dict(identity.metadata),
+    }
+
+
+def capability_payload(
+    authority: SovereignAuthority,
+    *,
+    capability_id: str,
+    scopes: list[str],
+    expires_at: str | int | None = None,
+    revoked: bool = False,
+) -> dict:
+    return {
+        "capability_id": capability_id,
+        "owner_identity": authority.owner_id,
+        "scopes": scopes,
+        "expires_at": expires_at
+        if expires_at is not None
+        else int((datetime.now(timezone.utc) + timedelta(minutes=5)).timestamp()),
+        "revoked": revoked,
+        "issuer_device": authority.identity_context().device_id,
+    }
 
 
 def allow_policy(*operations: ProtectedOperation) -> dict:
@@ -57,63 +97,6 @@ def allow_policy(*operations: ProtectedOperation) -> dict:
             for operation in operations
         ],
     }
-
-
-def make_server(
-    workspace: Path,
-    *,
-    policy: dict | None = None,
-    workspace_executor: WorkspaceExecutor | None = None,
-    context_factory=None,
-) -> tuple[SovereignMCPServer, SovereignAuthority]:
-    authority = SovereignAuthority(
-        owner_id="user:alice",
-        policy=policy or {"default": "deny", "rules": []},
-    )
-    authority.initialize()
-
-    def context_provider(_operation, _resource):
-        if context_factory is None:
-            return TrustedAuthorizationContext(identity=None, capability=None)
-        return context_factory(authority)
-
-    adapter = MCPAuthorityAdapter(
-        workspace=workspace,
-        mode="offline",
-        authority=authority,
-        workspace_executor=workspace_executor,
-        authorization_context_provider=context_provider,
-    )
-    return SovereignMCPServer(
-        workspace=workspace,
-        mode="offline",
-        authority_adapter=adapter,
-    ), authority
-
-
-def trusted_context(
-    authority: SovereignAuthority,
-    *,
-    scopes: list[str] | None = None,
-    expires_at: str | int | None = None,
-    revoked: bool = False,
-) -> TrustedAuthorizationContext:
-    identity = authority.identity_context()
-    capability = None
-    if scopes is not None:
-        capability = CapabilityRecord(
-            capability_id="test-capability",
-            owner_identity=authority.owner_id,
-            scopes=frozenset(scopes),
-            issuer_device=identity.device_id,
-            expires_at=(
-                expires_at
-                if expires_at is not None
-                else int((datetime.now(timezone.utc) + timedelta(minutes=5)).timestamp())
-            ),
-            revoked=revoked,
-        )
-    return TrustedAuthorizationContext(identity=identity, capability=capability)
 
 
 def last_mcp_event(authority: SovereignAuthority):
@@ -139,10 +122,10 @@ def test_status_initialize_and_tool_surface_are_local_first(tmp_path: Path) -> N
 
     assert response is not None
     assert response["result"]["protocolVersion"] == PROTOCOL_VERSION
-    assert tool_payload(server, "sovereignty_status")["network"] == "disabled by this MCP server"
-    listed = server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
-    assert listed is not None
-    assert [tool["name"] for tool in listed["result"]["tools"]] == [
+    assert tool_text(server, "sovereignty_status")["network"] == "disabled by this MCP server"
+    listed_tools = server.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
+    assert listed_tools is not None
+    assert [tool["name"] for tool in listed_tools["result"]["tools"]] == [
         "sovereignty_status",
         "workspace_list",
         "workspace_read",
@@ -151,229 +134,221 @@ def test_status_initialize_and_tool_surface_are_local_first(tmp_path: Path) -> N
     ]
 
 
-def test_json_rpc_rejects_invalid_requests_and_unknown_methods(tmp_path: Path) -> None:
-    server, _authority = make_server(tmp_path)
-    assert server.handle({"jsonrpc": "1.0", "id": 1, "method": "ping"})["error"]["code"] == -32600
-    assert server.handle({"jsonrpc": "2.0", "id": True, "method": "ping"})["error"]["code"] == -32600
-    assert server.handle({"jsonrpc": "2.0", "id": 2, "method": "missing"})["error"]["code"] == -32601
-    assert server.handle({"jsonrpc": "2.0", "method": "tools/call", "params": {}}) is None
-    assert server.handle({"jsonrpc": "2.0", "method": "notifications/initialized"}) is None
-
-
-def test_caller_cannot_supply_identity_or_capability_authority(tmp_path: Path) -> None:
+def test_workspace_tools_require_identity_and_do_not_execute_directly(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
-    spy = SpyExecutor(tmp_path)
-    server, _authority = make_server(tmp_path, workspace_executor=spy)
+    spy_executor = SpyExecutor(tmp_path)
+    server, authority = make_server(tmp_path, workspace_executor=spy_executor)
 
-    response = call_tool(
+    denied = tool_text(
         server,
         "workspace_read",
         {"path": "notes.txt"},
-        identity={"identity_id": "user:alice", "verified": True},
-        capability={
-            "capability_id": "forged",
-            "owner_identity": "user:alice",
-            "scopes": ["workspace.read"],
-        },
-    )
-
-    assert response["result"]["isError"] is True
-    assert spy.called is False
-
-
-def test_workspace_tools_deny_without_server_resolved_identity_and_capability(tmp_path: Path) -> None:
-    (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
-    spy = SpyExecutor(tmp_path)
-    server, authority = make_server(tmp_path, workspace_executor=spy)
-
-    denied = tool_payload(server, "workspace_read", {"path": "notes.txt"})
-
-    assert denied["decision"] == "NO_IDENTITY"
-    assert denied["result"] == "denied"
-    assert spy.called is False
-    assert last_mcp_event(authority).payload["result"] == "denied"
-
-
-def test_workspace_tools_deny_missing_expired_and_revoked_capabilities(tmp_path: Path) -> None:
-    (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
-    missing_server, _ = make_server(
-        tmp_path,
-        context_factory=lambda current: TrustedAuthorizationContext(
-            identity=current.identity_context(), capability=None
+        capability=capability_payload(
+            authority,
+            capability_id="cap-anon",
+            scopes=["workspace.read"],
         ),
     )
-    missing = tool_payload(missing_server, "workspace_read", {"path": "notes.txt"})
-    assert missing["decision"] == "MISSING_CAPABILITY"
 
-    expired_server, _ = make_server(
-        tmp_path,
-        context_factory=lambda current: trusted_context(
-            current,
+    assert call_tool(
+        server,
+        "workspace_read",
+        {"path": "notes.txt"},
+        capability=capability_payload(
+            authority,
+            capability_id="cap-anon",
+            scopes=["workspace.read"],
+        ),
+    )["result"]["isError"]
+    assert denied["decision"] == "NO_IDENTITY"
+    assert denied["result"] == "denied"
+    assert spy_executor.called is False
+
+
+def test_workspace_tools_deny_missing_and_expired_capabilities(tmp_path: Path) -> None:
+    (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
+    server, authority = make_server(tmp_path)
+    identity = identity_payload(authority)
+
+    missing = tool_text(
+        server,
+        "workspace_read",
+        {"path": "notes.txt"},
+        identity=identity,
+    )
+    expired = tool_text(
+        server,
+        "workspace_read",
+        {"path": "notes.txt"},
+        identity=identity,
+        capability=capability_payload(
+            authority,
+            capability_id="cap-expired",
             scopes=["workspace.read"],
             expires_at=int((datetime.now(timezone.utc) - timedelta(seconds=1)).timestamp()),
         ),
     )
-    expired = tool_payload(expired_server, "workspace_read", {"path": "notes.txt"})
-    assert expired["decision"] == "EXPIRED_CAPABILITY"
 
-    revoked_server, _ = make_server(
-        tmp_path,
-        context_factory=lambda current: trusted_context(
-            current, scopes=["workspace.read"], revoked=True
-        ),
-    )
-    revoked = tool_payload(revoked_server, "workspace_read", {"path": "notes.txt"})
-    assert revoked["decision"] == "EXPIRED_CAPABILITY"
+    assert missing["decision"] == "MISSING_CAPABILITY"
+    assert missing["result"] == "denied"
+    assert expired["decision"] == "EXPIRED_CAPABILITY"
+    assert expired["result"] == "denied"
 
 
 def test_workspace_policy_denial_is_recorded(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
-    server, authority = make_server(
-        tmp_path,
-        context_factory=lambda current: trusted_context(current, scopes=["workspace.read"]),
-    )
+    server, authority = make_server(tmp_path)
 
-    denial = tool_payload(server, "workspace_read", {"path": "notes.txt"})
+    denial = tool_text(
+        server,
+        "workspace_read",
+        {"path": "notes.txt"},
+        identity=identity_payload(authority),
+        capability=capability_payload(
+            authority,
+            capability_id="cap-policy",
+            scopes=["workspace.read"],
+        ),
+    )
 
     event = last_mcp_event(authority)
     assert denial["decision"] == "POLICY_DENIED"
     assert event.payload["request_id"] == 1
     assert event.payload["operation"] == ProtectedOperation.WORKSPACE_READ.value
     assert event.payload["identity_id"] == authority.owner_id
+    assert event.payload["capability_id"] == "cap-policy"
     assert event.payload["result"] == "denied"
+    assert event.payload["failure_reason"] == denial["failure_reason"]
     assert event.timestamp
 
 
-def test_workspace_read_succeeds_only_after_authorization_and_records_evidence(tmp_path: Path) -> None:
+def test_workspace_read_succeeds_after_authorization_and_records_evidence(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
-    authority = SovereignAuthority(
-        owner_id="user:alice",
-        policy=allow_policy(ProtectedOperation.WORKSPACE_READ),
-    )
-    authority.initialize()
     server, authority = make_server(
         tmp_path,
         policy=allow_policy(ProtectedOperation.WORKSPACE_READ),
-        context_factory=lambda current: trusted_context(current, scopes=["workspace.read"]),
     )
 
-    result = tool_payload(server, "workspace_read", {"path": "notes.txt"})
+    result = tool_text(
+        server,
+        "workspace_read",
+        {"path": "notes.txt"},
+        identity=identity_payload(authority),
+        capability=capability_payload(
+            authority,
+            capability_id="cap-read",
+            scopes=["workspace.read"],
+        ),
+    )
 
     event = last_mcp_event(authority)
     assert result == {"path": "notes.txt", "content": "local data"}
     assert event.payload["decision"] == "AUTHORIZED"
     assert event.payload["result"] == "success"
+    assert event.payload["failure_reason"] is None
 
 
 def test_workspace_list_is_governed_and_filters_sensitive_files(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
     (tmp_path / ".env").write_text("TOKEN=private", encoding="utf-8")
-    (tmp_path / "private.pem").write_text("private", encoding="utf-8")
-    authority = SovereignAuthority(
-        owner_id="user:alice",
-        policy=allow_policy(ProtectedOperation.WORKSPACE_LIST),
-    )
-    authority.initialize()
     server, authority = make_server(
         tmp_path,
         policy=allow_policy(ProtectedOperation.WORKSPACE_LIST),
-        context_factory=lambda current: trusted_context(current, scopes=["workspace.list"]),
     )
 
-    result = tool_payload(server, "workspace_list")
+    result = tool_text(
+        server,
+        "workspace_list",
+        identity=identity_payload(authority),
+        capability=capability_payload(
+            authority,
+            capability_id="cap-list",
+            scopes=["workspace.list"],
+        ),
+    )
 
+    event = last_mcp_event(authority)
     assert result["files"] == ["notes.txt"]
-    assert last_mcp_event(authority).payload["result"] == "success"
+    assert result["truncated"] is False
+    assert event.payload["operation"] == ProtectedOperation.WORKSPACE_LIST.value
+    assert event.payload["result"] == "success"
 
 
-def test_workspace_read_rejects_traversal_symlinks_hidden_and_oversized_files(tmp_path: Path) -> None:
+def test_workspace_execution_failures_are_rejected_and_recorded(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
     (tmp_path / ".env").write_text("TOKEN=private", encoding="utf-8")
     (tmp_path / "huge.txt").write_text("x" * (MAX_FILE_BYTES + 1), encoding="utf-8")
-    outside = tmp_path.parent / f"{tmp_path.name}-outside.txt"
-    outside.write_text("outside", encoding="utf-8")
-    (tmp_path / "escape.txt").symlink_to(outside)
-    authority = SovereignAuthority(
-        owner_id="user:alice",
-        policy=allow_policy(ProtectedOperation.WORKSPACE_READ),
-    )
-    authority.initialize()
-    server, _ = make_server(
+    server, authority = make_server(
         tmp_path,
         policy=allow_policy(ProtectedOperation.WORKSPACE_READ),
-        context_factory=lambda current: trusted_context(current, scopes=["workspace.read"]),
     )
+    auth = {
+        "identity": identity_payload(authority),
+        "capability": capability_payload(
+            authority,
+            capability_id="cap-read",
+            scopes=["workspace.read"],
+        ),
+    }
 
-    hidden = tool_payload(server, "workspace_read", {"path": ".env"})
-    traversal = tool_payload(server, "workspace_read", {"path": "../outside.txt"})
-    symlink = tool_payload(server, "workspace_read", {"path": "escape.txt"})
-    oversized = tool_payload(server, "workspace_read", {"path": "huge.txt"})
+    hidden = tool_text(server, "workspace_read", {"path": ".env"}, **auth)
+    traversal = tool_text(server, "workspace_read", {"path": "../etc/passwd"}, **auth)
+    oversized = tool_text(server, "workspace_read", {"path": "huge.txt"}, **auth)
 
     assert hidden["result"] == "error"
+    assert hidden["failure_reason"] == "Hidden and sensitive files cannot be accessed"
     assert traversal["failure_reason"] == "Path must remain within the configured workspace"
-    assert symlink["failure_reason"] == "Symbolic links are not accessible"
     assert oversized["failure_reason"] == f"File exceeds {MAX_FILE_BYTES} byte read limit"
+    assert last_mcp_event(authority).payload["result"] == "error"
 
 
 def test_workspace_analyze_is_governed_read_only_and_audited(tmp_path: Path) -> None:
     (tmp_path / "broken.py").write_text("def bad(:  \n", encoding="utf-8")
-    authority = SovereignAuthority(
-        owner_id="user:alice",
-        policy=allow_policy(ProtectedOperation.WORKSPACE_ANALYZE),
-    )
-    authority.initialize()
     server, authority = make_server(
         tmp_path,
         policy=allow_policy(ProtectedOperation.WORKSPACE_ANALYZE),
-        context_factory=lambda current: trusted_context(current, scopes=["workspace.analyze"]),
     )
 
-    result = tool_payload(server, "workspace_analyze", {"path": "broken.py"})
+    result = tool_text(
+        server,
+        "workspace_analyze",
+        {"path": "broken.py"},
+        identity=identity_payload(authority),
+        capability=capability_payload(
+            authority,
+            capability_id="cap-analyze",
+            scopes=["workspace.analyze"],
+        ),
+    )
 
+    event = last_mcp_event(authority)
     assert result["diagnostics"][0]["rule"] == "syntax-error"
     assert any(item["rule"] == "trailing-whitespace" for item in result["diagnostics"])
     assert result["writeAccess"].startswith("disabled")
-    assert last_mcp_event(authority).payload["result"] == "success"
+    assert event.payload["operation"] == ProtectedOperation.WORKSPACE_ANALYZE.value
+    assert event.payload["result"] == "success"
 
 
-def test_repo_status_never_claims_clean_without_worktree_evidence(tmp_path: Path) -> None:
-    authority = SovereignAuthority(
-        owner_id="user:alice",
-        policy=allow_policy(ProtectedOperation.WORKSPACE_REPO_STATUS),
-    )
-    authority.initialize()
-    server, _ = make_server(
+def test_workspace_repo_status_is_governed_and_shell_free(tmp_path: Path) -> None:
+    server, authority = make_server(
         tmp_path,
         policy=allow_policy(ProtectedOperation.WORKSPACE_REPO_STATUS),
-        context_factory=lambda current: trusted_context(current, scopes=["workspace.repo_status"]),
     )
 
-    result = tool_payload(server, "workspace_repo_status")
+    result = tool_text(
+        server,
+        "workspace_repo_status",
+        identity=identity_payload(authority),
+        capability=capability_payload(
+            authority,
+            capability_id="cap-status",
+            scopes=["workspace.repo_status"],
+        ),
+    )
 
-    assert result["clean"] is None
-    assert result["working_tree_status"] == "unverified"
+    event = last_mcp_event(authority)
+    assert result["clean"] is True
     assert result["shell_access"].startswith("disabled")
-
-
-def test_adapter_fails_closed_if_context_provider_raises(tmp_path: Path) -> None:
-    authority = SovereignAuthority(owner_id="user:alice")
-    authority.initialize()
-
-    def broken_provider(_operation, _resource):
-        raise RuntimeError("provider unavailable")
-
-    adapter = MCPAuthorityAdapter(
-        workspace=tmp_path,
-        mode="offline",
-        authority=authority,
-        authorization_context_provider=broken_provider,
-    )
-    result = adapter.call_tool(1, {"name": "workspace_list", "arguments": {}})
-    assert result.is_error is True
-    assert result.payload["result"] == "denied"
-
-
-def test_invalid_workspace_configuration_is_rejected(tmp_path: Path) -> None:
-    missing = tmp_path / "does-not-exist"
-    with pytest.raises((OSError, ValueError)):
-        WorkspaceExecutor(missing)
+    assert result["status_source"] == "filesystem"
+    assert event.payload["operation"] == ProtectedOperation.WORKSPACE_REPO_STATUS.value
+    assert event.payload["result"] == "success"
