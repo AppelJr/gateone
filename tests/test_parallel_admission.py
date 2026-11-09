@@ -2,7 +2,7 @@ from unittest.mock import Mock
 
 import pytest
 
-from parallel_admission import GenesisAdmissionAdapter
+from sia.parallel_admission import GenesisAdmissionAdapter
 
 
 def test_adapter_requires_real_authority_instance():
