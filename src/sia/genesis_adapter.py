@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Mapping
 
 from sia.authority import SovereignAuthority
+from sia.authority_adapters import CapabilityAdapter
 from sia.authority_gate import AuthorizationDecision, OperationRequest
 
 _REQUIRED_ENVELOPE_KEYS = frozenset({
@@ -45,6 +46,8 @@ class GenesisGateResult:
 SignatureVerifier = Callable[[str, bytes, str], bool]
 PolicyEpochVerifier = Callable[[int], bool]
 EvidenceRecorder = Callable[[Mapping[str, Any]], None]
+ParentHashVerifier = Callable[[str], bool]
+ReplayGuard = Callable[[str, str], bool]
 
 
 def _canonical_bytes(value: Mapping[str, Any]) -> bytes:
@@ -73,6 +76,8 @@ def authorize_genesis_envelope(
     signature_verifier: SignatureVerifier,
     policy_epoch_verifier: PolicyEpochVerifier,
     evidence_recorder: EvidenceRecorder,
+    parent_hash_verifier: ParentHashVerifier,
+    replay_guard: ReplayGuard,
     now: datetime | None = None,
     max_age_seconds: int = 300,
     max_future_skew_seconds: int = 30,
@@ -89,6 +94,10 @@ def authorize_genesis_envelope(
         raise TypeError("policy_epoch_verifier is required")
     if not callable(evidence_recorder):
         raise TypeError("evidence_recorder is required")
+    if not callable(parent_hash_verifier):
+        raise TypeError("parent_hash_verifier is required")
+    if not callable(replay_guard):
+        raise TypeError("replay_guard is required")
     if not isinstance(envelope, Mapping):
         raise GenesisEnvelopeError("envelope must be a mapping")
     if set(envelope) != _REQUIRED_ENVELOPE_KEYS:
@@ -146,6 +155,12 @@ def authorize_genesis_envelope(
         return reject("INVALID_SCOPE")
     if not isinstance(envelope.get("parent_hash"), str) or not _HEX_256.fullmatch(envelope["parent_hash"]):
         return reject("INVALID_PARENT_HASH")
+    try:
+        parent_ok = parent_hash_verifier(envelope["parent_hash"])
+    except Exception:
+        return reject("GENESIS_PARENT_VERIFIER_ERROR")
+    if parent_ok is not True:
+        return reject("GENESIS_PARENT_NOT_FOUND_OR_INVALID")
 
     current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     try:
@@ -178,6 +193,13 @@ def authorize_genesis_envelope(
     if epoch_ok is not True:
         return reject("POLICY_EPOCH_STALE_OR_UNRECOGNIZED")
 
+    try:
+        replay_ok = replay_guard(envelope_id, calculated_digest)
+    except Exception:
+        return reject("GENESIS_REPLAY_GUARD_ERROR")
+    if replay_ok is not True:
+        return reject("GENESIS_ENVELOPE_REPLAYED")
+
     if request.requester_id != actor:
         return reject("GATE_REQUEST_ACTOR_MISMATCH")
     if request.identity is None or request.identity.identity_id != actor:
@@ -186,6 +208,15 @@ def authorize_genesis_envelope(
         return reject("GATE_TARGET_MISMATCH")
     if request.metadata.get("genesis_intent") != intent:
         return reject("GATE_INTENT_MISMATCH")
+    if request.metadata.get("gate_approval_id") != approval_id:
+        return reject("GATE_APPROVAL_ID_MISMATCH")
+
+    try:
+        gate_capability = CapabilityAdapter().adapt(request.capability)
+    except (TypeError, ValueError):
+        return reject("GATE_CAPABILITY_INVALID")
+    if gate_capability is None or not set(scope).issubset(gate_capability.scopes):
+        return reject("GENESIS_SCOPE_EXCEEDS_GATE_CAPABILITY")
 
     bound_request = replace(
         request,
