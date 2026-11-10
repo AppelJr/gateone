@@ -365,13 +365,14 @@ class TestCopilotProviderKeyMissing:
 class TestGrokProviderHTTPError:
     def test_http_error_raises_provider_call_error(self, authorized_packet, tmp_path):
         import urllib.error
+        from io import BytesIO
         from sia.providers.xai import GrokProvider
 
         key_file = tmp_path / "xai.grok.key"
         key_file.write_text("sk-test-key")
 
         http_err = urllib.error.HTTPError(
-            url=None, code=401, msg="Unauthorized", hdrs=None, fp=None
+            url=None, code=401, msg="Unauthorized", hdrs=None, fp=BytesIO(b"")
         )
         provider = GrokProvider(key_file=key_file)
         with patch("urllib.request.urlopen", side_effect=http_err):
@@ -396,6 +397,7 @@ class TestGrokProviderHTTPError:
 class TestAnthropicProviderHTTPError:
     def test_http_error_raises_provider_call_error(self, tmp_path):
         import urllib.error
+        from io import BytesIO
         from sia.providers.anthropic import AnthropicProvider
 
         key_file = tmp_path / "anthropic.claude.key"
@@ -407,7 +409,7 @@ class TestAnthropicProviderHTTPError:
             memory_context=(), metadata={"prompt": "hi"}, authorized=True,
         )
         http_err = urllib.error.HTTPError(
-            url=None, code=403, msg="Forbidden", hdrs=None, fp=None
+            url=None, code=403, msg="Forbidden", hdrs=None, fp=BytesIO(b"")
         )
         provider = AnthropicProvider(key_file=key_file)
         with patch("urllib.request.urlopen", side_effect=http_err):
