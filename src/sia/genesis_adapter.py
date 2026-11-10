@@ -48,6 +48,7 @@ PolicyEpochVerifier = Callable[[int], bool]
 EvidenceRecorder = Callable[[Mapping[str, Any]], None]
 ParentHashVerifier = Callable[[str], bool]
 ReplayGuard = Callable[[str, str], bool]
+ApprovalVerifier = Callable[[str, str, str, str, str], bool]
 
 
 def _canonical_bytes(value: Mapping[str, Any]) -> bytes:
@@ -78,6 +79,7 @@ def authorize_genesis_envelope(
     evidence_recorder: EvidenceRecorder,
     parent_hash_verifier: ParentHashVerifier,
     replay_guard: ReplayGuard,
+    approval_verifier: ApprovalVerifier,
     now: datetime | None = None,
     max_age_seconds: int = 300,
     max_future_skew_seconds: int = 30,
@@ -98,6 +100,8 @@ def authorize_genesis_envelope(
         raise TypeError("parent_hash_verifier is required")
     if not callable(replay_guard):
         raise TypeError("replay_guard is required")
+    if not callable(approval_verifier):
+        raise TypeError("approval_verifier is required")
     if not isinstance(envelope, Mapping):
         raise GenesisEnvelopeError("envelope must be a mapping")
     if set(envelope) != _REQUIRED_ENVELOPE_KEYS:
@@ -193,13 +197,6 @@ def authorize_genesis_envelope(
     if epoch_ok is not True:
         return reject("POLICY_EPOCH_STALE_OR_UNRECOGNIZED")
 
-    try:
-        replay_ok = replay_guard(envelope_id, calculated_digest)
-    except Exception:
-        return reject("GENESIS_REPLAY_GUARD_ERROR")
-    if replay_ok is not True:
-        return reject("GENESIS_ENVELOPE_REPLAYED")
-
     if request.requester_id != actor:
         return reject("GATE_REQUEST_ACTOR_MISMATCH")
     if request.identity is None or request.identity.identity_id != actor:
@@ -208,7 +205,13 @@ def authorize_genesis_envelope(
         return reject("GATE_TARGET_MISMATCH")
     if request.metadata.get("genesis_intent") != intent:
         return reject("GATE_INTENT_MISMATCH")
-    if request.metadata.get("gate_approval_id") != approval_id:
+    try:
+        approval_ok = approval_verifier(
+            approval_id, actor, target, intent, calculated_digest
+        )
+    except Exception:
+        return reject("GATE_APPROVAL_VERIFIER_ERROR")
+    if approval_ok is not True:
         return reject("GATE_APPROVAL_ID_MISMATCH")
 
     try:
@@ -218,6 +221,13 @@ def authorize_genesis_envelope(
     if gate_capability is None or not set(scope).issubset(gate_capability.scopes):
         return reject("GENESIS_SCOPE_EXCEEDS_GATE_CAPABILITY")
 
+    try:
+        replay_ok = replay_guard(envelope_id, calculated_digest)
+    except Exception:
+        return reject("GENESIS_REPLAY_GUARD_ERROR")
+    if replay_ok is not True:
+        return reject("GENESIS_ENVELOPE_REPLAYED")
+
     bound_request = replace(
         request,
         metadata={
@@ -226,6 +236,7 @@ def authorize_genesis_envelope(
             "genesis_envelope_digest": calculated_digest,
             "genesis_target": target,
             "genesis_policy_epoch": epoch,
+            "gate_approval_id": approval_id,
         },
     )
     decision = authority.authorize_operation(bound_request)
