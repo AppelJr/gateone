@@ -25,32 +25,35 @@ def normalize_package_name(name: str) -> str:
     return name.strip().split("[", 1)[0].replace("-", "_").lower()
 
 
-def parse_constraint_pins() -> set[str]:
-    pins: set[str] = set()
+def parse_constraint_pins() -> dict[str, str]:
+    pins: dict[str, str] = {}
     for line in CONSTRAINTS.read_text(encoding="utf-8").splitlines():
         stripped = line.strip()
         if not stripped or stripped.startswith("#"):
             continue
         if not PIN_PATTERN.match(stripped):
             raise ValueError(f"constraints entry must be exact-pinned: {stripped}")
-        pins.add(normalize_package_name(stripped.split("==", 1)[0]))
+        name, version = stripped.split("==", 1)
+        pins[normalize_package_name(name)] = version
     return pins
 
 
-def assert_python_dependency_pins() -> set[str]:
+def assert_python_dependency_pins() -> dict[str, str]:
     data = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))
     project = data.get("project", {})
-    declared: set[str] = set()
+    declared: dict[str, str] = {}
 
     for dep in project.get("dependencies", []):
         if "==" not in dep:
             raise ValueError(f"project dependency must be exact pinned: {dep}")
-        declared.add(normalize_package_name(dep.split("==", 1)[0]))
+        name, version = dep.split("==", 1)
+        declared[normalize_package_name(name)] = version
     for group in project.get("optional-dependencies", {}).values():
         for dep in group:
             if "==" not in dep:
                 raise ValueError(f"optional dependency must be exact pinned: {dep}")
-            declared.add(normalize_package_name(dep.split("==", 1)[0]))
+            name, version = dep.split("==", 1)
+            declared[normalize_package_name(name)] = version
     return declared
 
 
@@ -115,6 +118,16 @@ def main() -> int:
         raise ValueError(
             "dependencies missing in constraints/py312.txt: "
             + ", ".join(missing_in_constraints)
+        )
+    version_mismatches = sorted(
+        f"{name}: pyproject={version}, constraints={pins[name]}"
+        for name, version in declared.items()
+        if name in pins and pins[name] != version
+    )
+    if version_mismatches:
+        raise ValueError(
+            "dependency version mismatch between pyproject.toml and constraints/py312.txt: "
+            + "; ".join(version_mismatches)
         )
     undeclared = find_undeclared_imports(declared)
     if undeclared:

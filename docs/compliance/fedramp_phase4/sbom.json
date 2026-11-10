@@ -48,7 +48,7 @@
   "repository": "AppelJr/gateone",
   "schema": "Sovereignty-AI-Gate-SBOM-v1",
   "verification": {
-    "constraints/py312.txt.sha256": "4868be7d1f88cef8a5d4683f72216fa307b0d6e7ef64229d8a0778124739f8ea",
+    "constraints/py312.txt.sha256": "193e86e0e678ef4872a0dd71ef3072f3fee55c1d1219a7af9bfeac0add66ffee",
     "package-lock.json.sha256": "4128b08e2cfd41c3ba8315e34ef43badae71b06055c5d405c796867cc27da5db",
     "package.json.sha256": "22481ca10fff2af29734af175fd1f913f9db7211b7c6143fc8b1df6ddc050d90",
     "pyproject.toml.sha256": "fc7b0e9c6bb1560e84539ab215fe6ad7c330ee44387c3b748710963e9933d999"

@@ -126,6 +126,11 @@ class AnthropicProvider(AIProvider):
                 raw = resp.read()
                 data = json.loads(raw.decode("utf-8"))
         except urllib.error.HTTPError as exc:
+            # HTTPError owns a response stream; close it before translating the error.
+            try:
+                exc.close()
+            except OSError:
+                pass
             raise ProviderCallError(
                 _PROVIDER_ID,
                 status=exc.code,
