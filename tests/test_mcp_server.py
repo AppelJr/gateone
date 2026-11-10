@@ -4,6 +4,7 @@ from pathlib import Path
 
 from mcp_server import PROTOCOL_VERSION, SovereignMCPServer
 from sia import ProtectedOperation, SovereignAuthority
+from sia.authority_gate import CapabilityRecord
 from sia.mcp_authority import MAX_FILE_BYTES, MCPAuthorityAdapter, WorkspaceExecutor
 
 
@@ -46,23 +47,34 @@ def make_server(
         policy=policy or {"default": "deny", "rules": []},
     )
     authority.initialize()
+    authority._mcp_test_identity_registry = {
+        "owner-session": authority.identity_context()
+    }
+    authority._mcp_test_capability_registry = {}
+
+    def resolve_identity(_request_id: object, params: dict) -> object:
+        raw = params.get("identity")
+        reference = raw.get("identity_ref") if isinstance(raw, dict) else None
+        return authority._mcp_test_identity_registry.get(reference)
+
+    def resolve_capability(_request_id: object, params: dict) -> object:
+        raw = params.get("capability")
+        reference = raw.get("capability_ref") if isinstance(raw, dict) else None
+        return authority._mcp_test_capability_registry.get(reference)
+
     adapter = MCPAuthorityAdapter(
         workspace=workspace,
         mode="offline",
         authority=authority,
         workspace_executor=workspace_executor,
+        identity_resolver=resolve_identity,
+        capability_resolver=resolve_capability,
     )
     return SovereignMCPServer(workspace=workspace, authority_adapter=adapter), authority
 
 
 def identity_payload(authority: SovereignAuthority) -> dict:
-    identity = authority.identity_context()
-    return {
-        "identity_id": identity.identity_id,
-        "device_id": identity.device_id,
-        "verified": identity.verified,
-        "metadata": dict(identity.metadata),
-    }
+    return {"identity_ref": "owner-session"}
 
 
 def capability_payload(
@@ -73,16 +85,18 @@ def capability_payload(
     expires_at: str | int | None = None,
     revoked: bool = False,
 ) -> dict:
-    return {
-        "capability_id": capability_id,
-        "owner_identity": authority.owner_id,
-        "scopes": scopes,
-        "expires_at": expires_at
+    record = CapabilityRecord(
+        capability_id=capability_id,
+        owner_identity=authority.owner_id,
+        scopes=frozenset(scopes),
+        expires_at=expires_at
         if expires_at is not None
         else int((datetime.now(timezone.utc) + timedelta(minutes=5)).timestamp()),
-        "revoked": revoked,
-        "issuer_device": authority.identity_context().device_id,
-    }
+        revoked=revoked,
+        issuer_device=authority.identity_context().device_id,
+    )
+    authority._mcp_test_capability_registry[capability_id] = record
+    return {"capability_ref": capability_id}
 
 
 def allow_policy(*operations: ProtectedOperation) -> dict:
