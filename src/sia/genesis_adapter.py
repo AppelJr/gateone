@@ -8,6 +8,7 @@ to GateOne's AuthorityGate. It never grants authority itself.
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
 from dataclasses import dataclass, replace
@@ -115,7 +116,7 @@ def authorize_genesis_envelope(
         })
         return GenesisGateResult(False, envelope_id, supplied_digest, reason)
 
-    if not hashlib.compare_digest(calculated_digest, supplied_digest):
+    if not hmac.compare_digest(calculated_digest, supplied_digest):
         return reject("GENESIS_DIGEST_MISMATCH")
 
     constraints = envelope.get("constraints")
