@@ -364,4 +364,7 @@ class MCPAuthorityAdapter:
             "decision": decision.reason_code,
             "result": result,
             "failure_reason": failure_reason,
+            "trust_resolution_failed": bool(
+                request.metadata.get("trust_resolution_failed", False)
+            ),
         }
