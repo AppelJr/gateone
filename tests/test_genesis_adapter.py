@@ -171,10 +171,16 @@ def test_replayed_envelope_is_denied():
 
 def test_genesis_scope_cannot_exceed_gate_capability():
     authority = FakeAuthority()
+    envelope = make_envelope(datetime.now(timezone.utc))
+    envelope["constraints"]["scope"].append("memory.write")
+    body = {key: value for key, value in envelope.items() if key != "digest"}
+    envelope["digest"] = hashlib.sha256(
+        json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    ).hexdigest()
     result, evidence = run(
-        make_envelope(datetime.now(timezone.utc)),
+        envelope,
         authority=authority,
-        request=make_request(scope=("memory.read", "memory.write")),
+        request=make_request(scope=("memory.read",)),
     )
     assert result.accepted is False
     assert result.reason == "GENESIS_SCOPE_EXCEEDS_GATE_CAPABILITY"
