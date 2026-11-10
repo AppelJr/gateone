@@ -35,3 +35,11 @@ docker compose up -d
 - Pinned local image tag (`sovereignty-ai-gate:0.1.0`), never `:latest`
 - Explicit offline defaults (`SIA_OFFLINE=1`, `SIA_ALLOW_CLOUD=0`)
 - No external network calls from core services
+
+## Container scope and exposure
+
+The current `deploy/docker` image is a **static dashboard preview**, served by Python's built-in HTTP server. It is not the GateOne authorization API, Genesis runtime, or a complete production control plane. The Python authority package is copied into the image but is not exposed as a network API by this container command.
+
+Compose publishes the dashboard on `127.0.0.1:9898` only. The Docker network is internal and offline mode is explicit. Do not change this to a public bind. The image does not provide TLS termination, user authentication, or an internet-facing reverse proxy. A production ingress must provide TLS and authenticated access under an owner-controlled deployment policy before any non-loopback exposure.
+
+The container healthcheck verifies only that the static dashboard responds. It does not prove that Gate authorization, Genesis signature verification, policy-epoch freshness, provider adapters, SCAR durability, or the full runtime are operational.
