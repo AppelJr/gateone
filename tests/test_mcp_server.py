@@ -148,6 +148,51 @@ def test_status_initialize_and_tool_surface_are_local_first(tmp_path: Path) -> N
     ]
 
 
+def test_caller_cannot_forge_identity_or_capability_in_json(tmp_path: Path) -> None:
+    (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
+    spy_executor = SpyExecutor(tmp_path)
+    # The default production adapter has no trust resolver configured. Raw
+    # identity/capability dictionaries supplied over MCP are ignored.
+    server = SovereignMCPServer(workspace=tmp_path)
+    result = tool_text(
+        server,
+        "workspace_read",
+        {"path": "notes.txt"},
+        identity={"identity_id": "user:mcp", "verified": True},
+        capability={
+            "capability_id": "forged",
+            "owner_identity": "user:mcp",
+            "scopes": ["workspace.read"],
+        },
+    )
+    assert result["decision"] == "NO_IDENTITY"
+    assert result["result"] == "denied"
+    assert server.authority_adapter.workspace_executor is not spy_executor
+
+
+def test_trust_resolver_failure_is_denied_and_recorded(tmp_path: Path) -> None:
+    (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
+    server, authority = make_server(tmp_path)
+    server.authority_adapter.identity_resolver = (
+        lambda _request_id, _params: (_ for _ in ()).throw(RuntimeError("resolver unavailable"))
+    )
+    result = tool_text(
+        server,
+        "workspace_read",
+        {"path": "notes.txt"},
+        identity=identity_payload(authority),
+        capability=capability_payload(
+            authority,
+            capability_id="cap-resolver-error",
+            scopes=["workspace.read"],
+        ),
+    )
+    event = last_mcp_event(authority)
+    assert result["decision"] == "NO_IDENTITY"
+    assert result["result"] == "denied"
+    assert event.payload["trust_resolution_failed"] is True
+
+
 def test_workspace_tools_require_identity_and_do_not_execute_directly(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
     spy_executor = SpyExecutor(tmp_path)
