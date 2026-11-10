@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tomllib
 from pathlib import Path
 
 
@@ -29,6 +30,23 @@ def main() -> int:
     )
 
     python_items = json.loads(args.python_inventory.read_text(encoding="utf-8"))
+    project = tomllib.loads((Path(__file__).resolve().parents[1] / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    declared_python = []
+    for dependency in project.get("dependencies", []):
+        declared_python.append({"group": "runtime", "specifier": dependency})
+    for group, dependencies in project.get("optional-dependencies", {}).items():
+        for dependency in dependencies:
+            declared_python.append({"group": group, "specifier": dependency})
+    installed_names = {
+        str(item.get("Name", item.get("name", ""))).lower().replace("_", "-")
+        for item in python_items
+    }
+    optional_not_installed = sorted(
+        dependency["specifier"]
+        for dependency in declared_python
+        if dependency["group"] != "runtime"
+        and dependency["specifier"].split("==", 1)[0].lower().replace("_", "-") not in installed_names
+    )
     python_unknown = sorted(
         item.get("Name", item.get("name", "<unknown>"))
         for item in python_items
@@ -49,6 +67,12 @@ def main() -> int:
                 for meta in npm_packages.values()
                 if meta.get("license")
             }),
+            "components": [
+                {"name": name.removeprefix("node_modules/"),
+                 "version": metadata.get("version"),
+                 "license": metadata.get("license")}
+                for name, metadata in sorted(npm_packages.items())
+            ],
         },
         "python": {
             "installed_package_count": len(python_items),
@@ -58,6 +82,17 @@ def main() -> int:
                 for item in python_items
                 if item.get("License", item.get("license"))
             }),
+            "components": [
+                {"name": item.get("Name", item.get("name")),
+                 "version": item.get("Version", item.get("version")),
+                 "license": item.get("License", item.get("license"))}
+                for item in sorted(
+                    python_items,
+                    key=lambda value: str(value.get("Name", value.get("name", ""))).lower()
+                )
+            ],
+            "declared_dependencies": declared_python,
+            "optional_dependencies_not_installed": optional_not_installed,
         },
     }
     print(json.dumps(report, indent=2, sort_keys=True))
