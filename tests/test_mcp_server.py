@@ -150,7 +150,6 @@ def test_status_initialize_and_tool_surface_are_local_first(tmp_path: Path) -> N
 
 def test_caller_cannot_forge_identity_or_capability_in_json(tmp_path: Path) -> None:
     (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
-    spy_executor = SpyExecutor(tmp_path)
     # The default production adapter has no trust resolver configured. Raw
     # identity/capability dictionaries supplied over MCP are ignored.
     server = SovereignMCPServer(workspace=tmp_path)
@@ -167,7 +166,6 @@ def test_caller_cannot_forge_identity_or_capability_in_json(tmp_path: Path) -> N
     )
     assert result["decision"] == "NO_IDENTITY"
     assert result["result"] == "denied"
-    assert server.authority_adapter.workspace_executor is not spy_executor
 
 
 def test_trust_resolver_failure_is_denied_and_recorded(tmp_path: Path) -> None:
