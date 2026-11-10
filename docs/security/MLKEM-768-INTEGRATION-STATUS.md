@@ -24,7 +24,7 @@
 
 ## Test status
 
-- Adapter test cases authored: PASS as authored (not executed in this remote branch operation).
+- Adapter test cases: AUTHORED — execution NOT RUN; no test result claimed.
 - Python test suite: NOT RUN.
 - C compilation/link: NOT RUN.
 - ACVP/Wycheproof: NOT RUN.
