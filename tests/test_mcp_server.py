@@ -4,6 +4,7 @@ from pathlib import Path
 
 from mcp_server import PROTOCOL_VERSION, SovereignMCPServer
 from sia import ProtectedOperation, SovereignAuthority
+from sia.authority_gate import CapabilityRecord
 from sia.mcp_authority import MAX_FILE_BYTES, MCPAuthorityAdapter, WorkspaceExecutor
 
 
@@ -46,23 +47,34 @@ def make_server(
         policy=policy or {"default": "deny", "rules": []},
     )
     authority.initialize()
+    authority._mcp_test_identity_registry = {
+        "owner-session": authority.identity_context()
+    }
+    authority._mcp_test_capability_registry = {}
+
+    def resolve_identity(_request_id: object, params: dict) -> object:
+        raw = params.get("identity")
+        reference = raw.get("identity_ref") if isinstance(raw, dict) else None
+        return authority._mcp_test_identity_registry.get(reference)
+
+    def resolve_capability(_request_id: object, params: dict) -> object:
+        raw = params.get("capability")
+        reference = raw.get("capability_ref") if isinstance(raw, dict) else None
+        return authority._mcp_test_capability_registry.get(reference)
+
     adapter = MCPAuthorityAdapter(
         workspace=workspace,
         mode="offline",
         authority=authority,
         workspace_executor=workspace_executor,
+        identity_resolver=resolve_identity,
+        capability_resolver=resolve_capability,
     )
     return SovereignMCPServer(workspace=workspace, authority_adapter=adapter), authority
 
 
 def identity_payload(authority: SovereignAuthority) -> dict:
-    identity = authority.identity_context()
-    return {
-        "identity_id": identity.identity_id,
-        "device_id": identity.device_id,
-        "verified": identity.verified,
-        "metadata": dict(identity.metadata),
-    }
+    return {"identity_ref": "owner-session"}
 
 
 def capability_payload(
@@ -73,16 +85,18 @@ def capability_payload(
     expires_at: str | int | None = None,
     revoked: bool = False,
 ) -> dict:
-    return {
-        "capability_id": capability_id,
-        "owner_identity": authority.owner_id,
-        "scopes": scopes,
-        "expires_at": expires_at
+    record = CapabilityRecord(
+        capability_id=capability_id,
+        owner_identity=authority.owner_id,
+        scopes=frozenset(scopes),
+        expires_at=expires_at
         if expires_at is not None
         else int((datetime.now(timezone.utc) + timedelta(minutes=5)).timestamp()),
-        "revoked": revoked,
-        "issuer_device": authority.identity_context().device_id,
-    }
+        revoked=revoked,
+        issuer_device=authority.identity_context().device_id,
+    )
+    authority._mcp_test_capability_registry[capability_id] = record
+    return {"capability_ref": capability_id}
 
 
 def allow_policy(*operations: ProtectedOperation) -> dict:
@@ -132,6 +146,49 @@ def test_status_initialize_and_tool_surface_are_local_first(tmp_path: Path) -> N
         "workspace_analyze",
         "workspace_repo_status",
     ]
+
+
+def test_caller_cannot_forge_identity_or_capability_in_json(tmp_path: Path) -> None:
+    (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
+    # The default production adapter has no trust resolver configured. Raw
+    # identity/capability dictionaries supplied over MCP are ignored.
+    server = SovereignMCPServer(workspace=tmp_path)
+    result = tool_text(
+        server,
+        "workspace_read",
+        {"path": "notes.txt"},
+        identity={"identity_id": "user:mcp", "verified": True},
+        capability={
+            "capability_id": "forged",
+            "owner_identity": "user:mcp",
+            "scopes": ["workspace.read"],
+        },
+    )
+    assert result["decision"] == "NO_IDENTITY"
+    assert result["result"] == "denied"
+
+
+def test_trust_resolver_failure_is_denied_and_recorded(tmp_path: Path) -> None:
+    (tmp_path / "notes.txt").write_text("local data", encoding="utf-8")
+    server, authority = make_server(tmp_path)
+    server.authority_adapter.identity_resolver = (
+        lambda _request_id, _params: (_ for _ in ()).throw(RuntimeError("resolver unavailable"))
+    )
+    result = tool_text(
+        server,
+        "workspace_read",
+        {"path": "notes.txt"},
+        identity=identity_payload(authority),
+        capability=capability_payload(
+            authority,
+            capability_id="cap-resolver-error",
+            scopes=["workspace.read"],
+        ),
+    )
+    event = last_mcp_event(authority)
+    assert result["decision"] == "NO_IDENTITY"
+    assert result["result"] == "denied"
+    assert event.payload["trust_resolution_failed"] is True
 
 
 def test_workspace_tools_require_identity_and_do_not_execute_directly(tmp_path: Path) -> None:
