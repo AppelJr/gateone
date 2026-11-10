@@ -16,6 +16,8 @@ The BSD 3-Clause root license remains in force for material it covers. The Sover
 
 The npm lockfile currently records license metadata for 86 package entries. Observed metadata labels include MIT, Apache-2.0, Python-2.0, BSD-2-Clause, BSD-3-Clause, and ISC. Metadata presence is not, by itself, a compatibility opinion. Python dependency license inventory and file-level provenance still require review.
 
+The automated metadata inventory passed in [GitHub Actions run 42739489358](https://github.com/AppelJr/gateone/actions/runs/42739489358): 86 npm package entries and 17 installed Python packages had license metadata; zero unknown Python license labels and zero missing npm license fields were reported. The optional `liboqs-python==0.15.0` extra was not installed in that audit and remains outside its Python package scan. The per-component receipt is `docs/compliance/dependency-license-inventory.json`. This is metadata coverage, not legal compatibility analysis. Imported archives, vendored sources, and files without dependency-manager records remain unreviewed.
+
 **No current effective-license conflict is established merely by the presence of the draft Sovereignty license.** Applying its commercial restrictions to BSD-covered or third-party material without authority would create a rights conflict and is not approved by this repository state.
 
 ## Genesis relationship
