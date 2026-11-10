@@ -86,9 +86,10 @@ def authorize_genesis_envelope(
 ) -> GenesisGateResult:
     """Validate Genesis provenance and obtain GateOne's independent decision.
 
-    The caller MUST inject real signature, active-policy-epoch and durable
-    rejection-evidence implementations. There are deliberately no permissive
-    defaults. A syntactically valid digest or Genesis route is not authority.
+    The caller MUST inject real signature, parent-chain, active-policy-epoch,
+    Gate approval, replay-reservation, and durable rejection-evidence checks.
+    There are deliberately no permissive defaults. A digest or Genesis route
+    is not authority; GateOne's independent capability and policy decision is.
     """
     if not callable(signature_verifier):
         raise TypeError("signature_verifier is required")
@@ -104,6 +105,14 @@ def authorize_genesis_envelope(
         raise TypeError("approval_verifier is required")
     if not isinstance(envelope, Mapping):
         raise GenesisEnvelopeError("envelope must be a mapping")
+    if not isinstance(request, OperationRequest):
+        raise TypeError("request must be a Gate OperationRequest")
+    if not isinstance(request.metadata, Mapping):
+        raise TypeError("request metadata must be a mapping")
+    if isinstance(max_age_seconds, bool) or not isinstance(max_age_seconds, int) or max_age_seconds <= 0:
+        raise ValueError("max_age_seconds must be a positive integer")
+    if isinstance(max_future_skew_seconds, bool) or not isinstance(max_future_skew_seconds, int) or max_future_skew_seconds < 0:
+        raise ValueError("max_future_skew_seconds must be a non-negative integer")
     if set(envelope) != _REQUIRED_ENVELOPE_KEYS:
         raise GenesisEnvelopeError("envelope fields do not match the strict Genesis contract")
 
@@ -166,7 +175,10 @@ def authorize_genesis_envelope(
     if parent_ok is not True:
         return reject("GENESIS_PARENT_NOT_FOUND_OR_INVALID")
 
-    current = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    current_value = now or datetime.now(timezone.utc)
+    if current_value.tzinfo is None or current_value.utcoffset() is None:
+        return reject("CURRENT_TIME_MUST_BE_TIMEZONE_AWARE")
+    current = current_value.astimezone(timezone.utc)
     try:
         created = _aware_datetime(envelope.get("ts"), "ts")
         expires = _aware_datetime(constraints.get("expires_at"), "constraints.expires_at")
