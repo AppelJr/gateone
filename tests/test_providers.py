@@ -371,8 +371,9 @@ class TestGrokProviderHTTPError:
         key_file = tmp_path / "xai.grok.key"
         key_file.write_text("sk-test-key")
 
+        error_body = BytesIO(b"")
         http_err = urllib.error.HTTPError(
-            url=None, code=401, msg="Unauthorized", hdrs=None, fp=BytesIO(b"")
+            url=None, code=401, msg="Unauthorized", hdrs=None, fp=error_body
         )
         provider = GrokProvider(key_file=key_file)
         with patch("urllib.request.urlopen", side_effect=http_err):
@@ -380,6 +381,7 @@ class TestGrokProviderHTTPError:
                 provider.execute(authorized_packet)
         assert exc_info.value.provider_id == "xai.grok"
         assert exc_info.value.status == 401
+        assert error_body.closed
 
     def test_network_error_raises_provider_call_error(self, authorized_packet, tmp_path):
         import urllib.error
@@ -408,14 +410,16 @@ class TestAnthropicProviderHTTPError:
             capability_id=None, operation="CALL_PROVIDER", policy_hash="h",
             memory_context=(), metadata={"prompt": "hi"}, authorized=True,
         )
+        error_body = BytesIO(b"")
         http_err = urllib.error.HTTPError(
-            url=None, code=403, msg="Forbidden", hdrs=None, fp=BytesIO(b"")
+            url=None, code=403, msg="Forbidden", hdrs=None, fp=error_body
         )
         provider = AnthropicProvider(key_file=key_file)
         with patch("urllib.request.urlopen", side_effect=http_err):
             with pytest.raises(ProviderCallError) as exc_info:
                 provider.execute(packet)
         assert exc_info.value.status == 403
+        assert error_body.closed
 
 
 # ---------------------------------------------------------------------------
