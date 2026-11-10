@@ -56,7 +56,7 @@ def make_envelope(now: datetime) -> dict:
     return body
 
 
-def make_request(*, scope=("memory.read",), approval_id="gate-approval-1", target="resource:one"):
+def make_request(*, scope=("memory.read",), target="resource:one"):
     return OperationRequest(
         operation="READ_MEMORY",
         identity=IdentityContext(identity_id="owner:device", verified=True),
@@ -67,10 +67,7 @@ def make_request(*, scope=("memory.read",), approval_id="gate-approval-1", targe
         ),
         requester_id="owner:device",
         resource_id=target,
-        metadata={
-            "genesis_intent": "read authorized context",
-            "gate_approval_id": approval_id,
-        },
+        metadata={"genesis_intent": "read authorized context"},
     )
 
 
@@ -85,6 +82,13 @@ def run(envelope, authority=None, request=None, **overrides):
         "evidence_recorder": evidence.append,
         "parent_hash_verifier": lambda parent_hash: parent_hash == "a" * 64,
         "replay_guard": lambda envelope_id, digest: True,
+        "approval_verifier": lambda approval_id, actor, target, intent, digest: (
+            approval_id == "gate-approval-1"
+            and actor == "owner:device"
+            and target == "resource:one"
+            and intent == "read authorized context"
+            and len(digest) == 64
+        ),
         "now": now,
     }
     kwargs.update(overrides)
@@ -109,6 +113,7 @@ def test_valid_genesis_envelope_reaches_gate_and_binds_provenance():
     assert metadata["genesis_envelope_id"] == "env-001"
     assert metadata["genesis_target"] == "resource:one"
     assert metadata["genesis_policy_epoch"] == 7
+    assert metadata["gate_approval_id"] == "gate-approval-1"
     assert evidence == []
 
 
@@ -129,7 +134,6 @@ def test_invalid_signature_is_denied_and_recorded():
         make_envelope(datetime.now(timezone.utc)),
         signature_verifier=lambda actor, digest, signature: False,
     )
-
     assert result.accepted is False
     assert result.reason == "GENESIS_SIGNATURE_INVALID"
     assert evidence[0]["event"] == "genesis.envelope.rejected"
@@ -178,12 +182,12 @@ def test_genesis_scope_cannot_exceed_gate_capability():
     assert evidence
 
 
-def test_gate_approval_id_must_match_envelope():
+def test_gate_approval_id_must_be_verified_by_gate():
     authority = FakeAuthority()
     result, evidence = run(
         make_envelope(datetime.now(timezone.utc)),
         authority=authority,
-        request=make_request(approval_id="different-gate-approval"),
+        approval_verifier=lambda approval_id, actor, target, intent, digest: False,
     )
     assert result.accepted is False
     assert result.reason == "GATE_APPROVAL_ID_MISMATCH"
@@ -223,27 +227,16 @@ def test_unknown_envelope_fields_are_rejected():
 
 def test_all_trust_callbacks_are_mandatory():
     envelope = make_envelope(datetime.now(timezone.utc))
-    with pytest.raises(TypeError, match="signature_verifier"):
-        authorize_genesis_envelope(
-            FakeAuthority(), envelope, make_request(),
-            policy_epoch_verifier=lambda epoch: True,
-            evidence_recorder=lambda event: None,
-            parent_hash_verifier=lambda parent_hash: True,
-            replay_guard=lambda envelope_id, digest: True,
-        )
-    with pytest.raises(TypeError, match="parent_hash_verifier"):
-        authorize_genesis_envelope(
-            FakeAuthority(), envelope, make_request(),
-            signature_verifier=lambda actor, digest, signature: True,
-            policy_epoch_verifier=lambda epoch: True,
-            evidence_recorder=lambda event: None,
-            replay_guard=lambda envelope_id, digest: True,
-        )
-    with pytest.raises(TypeError, match="replay_guard"):
-        authorize_genesis_envelope(
-            FakeAuthority(), envelope, make_request(),
-            signature_verifier=lambda actor, digest, signature: True,
-            policy_epoch_verifier=lambda epoch: True,
-            evidence_recorder=lambda event: None,
-            parent_hash_verifier=lambda parent_hash: True,
-        )
+    base = {
+        "signature_verifier": lambda actor, digest, signature: True,
+        "policy_epoch_verifier": lambda epoch: True,
+        "evidence_recorder": lambda event: None,
+        "parent_hash_verifier": lambda parent_hash: True,
+        "replay_guard": lambda envelope_id, digest: True,
+        "approval_verifier": lambda approval_id, actor, target, intent, digest: True,
+    }
+    for missing in ("signature_verifier", "parent_hash_verifier", "replay_guard", "approval_verifier"):
+        kwargs = dict(base)
+        kwargs.pop(missing)
+        with pytest.raises(TypeError, match=missing):
+            authorize_genesis_envelope(FakeAuthority(), envelope, make_request(), **kwargs)
