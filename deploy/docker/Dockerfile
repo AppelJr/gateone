@@ -2,7 +2,7 @@ FROM python:3.13-slim
 
 LABEL org.opencontainers.image.title="Sovereignty AI Gate"
 LABEL org.opencontainers.image.description="User-rooted authority framework for deterministic, offline-first AI governance"
-LABEL org.opencontainers.image.source="https://github.com/Appel420/Sovereignty-AI-Gate"
+LABEL org.opencontainers.image.source="https://github.com/AppelJr/gateone"
 
 WORKDIR /app
 
