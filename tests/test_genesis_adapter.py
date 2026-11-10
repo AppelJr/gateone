@@ -6,7 +6,12 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from sia.authority_gate import AuthorizationDecision, IdentityContext, OperationRequest
+from sia.authority_gate import (
+    AuthorizationDecision,
+    CapabilityRecord,
+    IdentityContext,
+    OperationRequest,
+)
 from sia.genesis_adapter import authorize_genesis_envelope
 
 
@@ -39,7 +44,7 @@ def make_envelope(now: datetime) -> dict:
             "actor_id": "owner:device",
             "policy_epoch": 7,
             "expires_at": (now + timedelta(minutes=2)).isoformat(),
-            "scope": ["context.read"],
+            "scope": ["memory.read"],
         },
         "parent_hash": "a" * 64,
         "approval_id": "gate-approval-1",
@@ -51,13 +56,21 @@ def make_envelope(now: datetime) -> dict:
     return body
 
 
-def make_request():
+def make_request(*, scope=("memory.read",), approval_id="gate-approval-1", target="resource:one"):
     return OperationRequest(
         operation="READ_MEMORY",
         identity=IdentityContext(identity_id="owner:device", verified=True),
+        capability=CapabilityRecord(
+            capability_id="cap-test",
+            owner_identity="owner:device",
+            scopes=frozenset(scope),
+        ),
         requester_id="owner:device",
-        resource_id="resource:one",
-        metadata={"genesis_intent": "read authorized context"},
+        resource_id=target,
+        metadata={
+            "genesis_intent": "read authorized context",
+            "gate_approval_id": approval_id,
+        },
     )
 
 
@@ -70,6 +83,8 @@ def run(envelope, authority=None, request=None, **overrides):
         ),
         "policy_epoch_verifier": lambda epoch: epoch == 7,
         "evidence_recorder": evidence.append,
+        "parent_hash_verifier": lambda parent_hash: parent_hash == "a" * 64,
+        "replay_guard": lambda envelope_id, digest: True,
         "now": now,
     }
     kwargs.update(overrides)
@@ -110,9 +125,8 @@ def test_invalid_digest_is_denied_and_recorded_before_gate():
 
 
 def test_invalid_signature_is_denied_and_recorded():
-    envelope = make_envelope(datetime.now(timezone.utc))
     result, evidence = run(
-        envelope,
+        make_envelope(datetime.now(timezone.utc)),
         signature_verifier=lambda actor, digest, signature: False,
     )
 
@@ -131,18 +145,58 @@ def test_stale_policy_epoch_is_denied():
     assert evidence
 
 
+def test_unverified_parent_hash_is_denied():
+    result, evidence = run(
+        make_envelope(datetime.now(timezone.utc)),
+        parent_hash_verifier=lambda parent_hash: False,
+    )
+    assert result.accepted is False
+    assert result.reason == "GENESIS_PARENT_NOT_FOUND_OR_INVALID"
+    assert evidence
+
+
+def test_replayed_envelope_is_denied():
+    result, evidence = run(
+        make_envelope(datetime.now(timezone.utc)),
+        replay_guard=lambda envelope_id, digest: False,
+    )
+    assert result.accepted is False
+    assert result.reason == "GENESIS_ENVELOPE_REPLAYED"
+    assert evidence
+
+
+def test_genesis_scope_cannot_exceed_gate_capability():
+    authority = FakeAuthority()
+    result, evidence = run(
+        make_envelope(datetime.now(timezone.utc)),
+        authority=authority,
+        request=make_request(scope=("memory.read", "memory.write")),
+    )
+    assert result.accepted is False
+    assert result.reason == "GENESIS_SCOPE_EXCEEDS_GATE_CAPABILITY"
+    assert authority.requests == []
+    assert evidence
+
+
+def test_gate_approval_id_must_match_envelope():
+    authority = FakeAuthority()
+    result, evidence = run(
+        make_envelope(datetime.now(timezone.utc)),
+        authority=authority,
+        request=make_request(approval_id="different-gate-approval"),
+    )
+    assert result.accepted is False
+    assert result.reason == "GATE_APPROVAL_ID_MISMATCH"
+    assert authority.requests == []
+    assert evidence
+
+
 def test_target_mismatch_never_reaches_gate():
     authority = FakeAuthority()
     result, evidence = run(
         make_envelope(datetime.now(timezone.utc)),
         authority=authority,
-        request=OperationRequest(
-            operation="READ_MEMORY",
-            identity=IdentityContext(identity_id="owner:device", verified=True),
-            requester_id="owner:device",
-            resource_id="resource:other",
-            metadata={"genesis_intent": "read authorized context"},
-        ),
+        request=make_request(target="resource:other"),
     )
     assert result.accepted is False
     assert result.reason == "GATE_TARGET_MISMATCH"
@@ -167,11 +221,29 @@ def test_unknown_envelope_fields_are_rejected():
         run(envelope)
 
 
-def test_missing_signature_verifier_is_not_permitted():
+def test_all_trust_callbacks_are_mandatory():
     envelope = make_envelope(datetime.now(timezone.utc))
     with pytest.raises(TypeError, match="signature_verifier"):
         authorize_genesis_envelope(
             FakeAuthority(), envelope, make_request(),
             policy_epoch_verifier=lambda epoch: True,
             evidence_recorder=lambda event: None,
+            parent_hash_verifier=lambda parent_hash: True,
+            replay_guard=lambda envelope_id, digest: True,
+        )
+    with pytest.raises(TypeError, match="parent_hash_verifier"):
+        authorize_genesis_envelope(
+            FakeAuthority(), envelope, make_request(),
+            signature_verifier=lambda actor, digest, signature: True,
+            policy_epoch_verifier=lambda epoch: True,
+            evidence_recorder=lambda event: None,
+            replay_guard=lambda envelope_id, digest: True,
+        )
+    with pytest.raises(TypeError, match="replay_guard"):
+        authorize_genesis_envelope(
+            FakeAuthority(), envelope, make_request(),
+            signature_verifier=lambda actor, digest, signature: True,
+            policy_epoch_verifier=lambda epoch: True,
+            evidence_recorder=lambda event: None,
+            parent_hash_verifier=lambda parent_hash: True,
         )
