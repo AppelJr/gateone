@@ -12,6 +12,7 @@ attacker who can replace/roll back the database and application together.
 from __future__ import annotations
 
 import base64
+from contextlib import contextmanager
 import hashlib
 import json
 import sqlite3
@@ -41,6 +42,14 @@ class ProductionTrustStore:
         self._lock = threading.RLock()
         self._initialize()
 
+    @contextmanager
+    def _connection(self):
+        db = self._connect()
+        try:
+            yield db
+        finally:
+            db.close()
+
     def _connect(self) -> sqlite3.Connection:
         db = sqlite3.connect(self.path, timeout=10, isolation_level=None)
         db.row_factory = sqlite3.Row
@@ -51,7 +60,7 @@ class ProductionTrustStore:
         return db
 
     def _initialize(self) -> None:
-        with self._connect() as db:
+        with self._connection() as db:
             db.executescript("""
                 CREATE TABLE IF NOT EXISTS actor_keys(
                     actor TEXT PRIMARY KEY,
