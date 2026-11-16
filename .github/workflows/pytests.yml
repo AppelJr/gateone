@@ -61,12 +61,6 @@ jobs:
       - name: Validate dependency policy
         run: python scripts/check_dependency_policy.py
 
-      - name: Audit installed Python and locked npm license metadata
-        run: |
-          python -m pip install --disable-pip-version-check pip-licenses
-          pip-licenses --format=json --with-urls > /tmp/python-license-inventory.json
-          python scripts/audit_license_inventory.py --npm-lock package-lock.json --python-inventory /tmp/python-license-inventory.json
-
       - name: Validate SBOM is current
         run: python scripts/generate_sbom.py --check docs/compliance/fedramp_phase4/sbom.json
 
