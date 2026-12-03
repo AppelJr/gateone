@@ -19,6 +19,8 @@ from gateone.verifier.policy import (
 from gateone.verifier.resource_acl import (
     ACLDecision,
     ACLOutcome,
+    GrantError,
+    ProtectedResourceRegistry,
     ResourceCompartmentACL,
     ResourceRequest,
 )
@@ -43,7 +45,13 @@ class GateOneVerificationResult:
 
 
 class GateOneAuthority:
-    """Execute attestation, resource ACL, final decision, then SCAR evidence."""
+    """Attestation gate plus mandatory ACL for every resource in protected mode.
+
+    When a protected-resource registry is configured, every request must name
+    a registered resource and pass the exact ACL. There is no unregistered
+    resource fallback in this mode. The caller must be the verified envelope
+    identity; caller-provided grant JSON is never accepted.
+    """
 
     def __init__(
         self,
@@ -52,11 +60,17 @@ class GateOneAuthority:
         policy: AuthorityPolicy,
         evidence_recorder: GateOneEvidenceRecorder,
         resource_acl: ResourceCompartmentACL | None = None,
+        protected_resources: ProtectedResourceRegistry | None = None,
     ) -> None:
+        if (resource_acl is None) != (protected_resources is None):
+            raise ValueError(
+                "Protected-resource routing requires both a registry and an ACL resolver."
+            )
         self._attestation_verifier = attestation_verifier
         self._policy = policy
         self._evidence_recorder = evidence_recorder
         self._resource_acl = resource_acl
+        self._protected_resources = protected_resources
 
     def verify(
         self,
@@ -65,28 +79,53 @@ class GateOneAuthority:
         expected_nonce: str,
         resource_request: ResourceRequest | None = None,
     ) -> GateOneVerificationResult:
-        """Verify attestation, enforce configured ACL, and append decision evidence."""
+        """Verify attestation, enforce protected-resource routing, then record SCAR."""
         verification = self._attestation_verifier.verify(
             envelope, expected_nonce=expected_nonce
         )
         decision = self._policy.decide(verification)
         acl_decision: ACLDecision | None = None
 
-        # ACL evaluation is downstream of successful cryptographic and hardware
-        # verification. A configured protected-resource path cannot omit its
-        # request and fall back to the legacy attestation-only allow decision.
-        if self._resource_acl is not None and decision.outcome is AuthorityOutcome.ALLOW:
+        if (
+            self._protected_resources is not None
+            and decision.outcome is AuthorityOutcome.ALLOW
+        ):
             if resource_request is None:
                 acl_decision = ACLDecision(
                     ACLOutcome.DENY, "RESOURCE_REQUEST_REQUIRED", None, None
                 )
             else:
-                acl_decision = self._resource_acl.authorize(resource_request)
+                try:
+                    protected = self._protected_resources.resolve(
+                        resource_request.resource_id
+                    )
+                    if resource_request.subject != envelope.identity_id:
+                        acl_decision = ACLDecision(
+                            ACLOutcome.DENY, "VERIFIED_SUBJECT_MISMATCH",
+                            resource_request.grant_id, None,
+                        )
+                    elif (
+                        resource_request.audience != protected.audience
+                        or resource_request.compartment != protected.compartment
+                        or resource_request.resource_id != protected.resource_id
+                    ):
+                        acl_decision = ACLDecision(
+                            ACLOutcome.DENY, "PROTECTED_RESOURCE_BINDING_MISMATCH",
+                            resource_request.grant_id, protected.policy_version,
+                        )
+                    else:
+                        acl_decision = self._resource_acl.authorize(resource_request)
+                except GrantError:
+                    acl_decision = ACLDecision(
+                        ACLOutcome.DENY, "PROTECTED_RESOURCE_NOT_REGISTERED",
+                        resource_request.grant_id, None,
+                    )
+
             if acl_decision.outcome is ACLOutcome.DENY:
                 decision = AuthorityDecision(
                     AuthorityOutcome.DENY,
                     acl_decision.reason_code,
-                    "Resource-compartment ACL denied the request.",
+                    "Protected-resource routing or resource-compartment ACL denied the request.",
                 )
 
         evidence = self._evidence_recorder.record(
