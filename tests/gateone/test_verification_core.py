@@ -15,6 +15,12 @@ from gateone.verifier.attestation import (
 from gateone.verifier.policy import AuthorityOutcome, AuthorityPolicy
 from gateone.verifier.pqc import MLDSA87Verifier, PQCVerification
 from gateone.verifier.service import GateOneAuthority
+from gateone.verifier.resource_acl import (
+    ProtectedResourceRegistry,
+    ResourceCompartmentACL,
+    RootVerifiedGrantResolver,
+    SQLiteOwnerGrantRegistry,
+)
 from sovereignty_core.audit.scar import SCARLedger
 from sovereignty_core.identity.root_of_trust import RootOfTrust, SoftwareTrustBackend
 
@@ -110,13 +116,21 @@ def test_policy_allows_only_when_pqc_and_tpm_are_both_verified():
     assert decision.reason_code == "ATTESTATION_VERIFIED"
 
 
-def test_gateone_emits_signed_scar_evidence_after_quarantine_decision():
+def test_gateone_emits_signed_scar_evidence_after_quarantine_decision(tmp_path):
     root = RootOfTrust(SoftwareTrustBackend(b"\x01" * 32))
     ledger = SCARLedger(identity_id="human-1", root_of_trust=root)
     authority = GateOneAuthority(
         attestation_verifier=AttestationVerifier(),
         policy=AuthorityPolicy(),
         evidence_recorder=SCARGateOneEvidenceRecorder(ledger),
+        resource_acl=ResourceCompartmentACL(
+            RootVerifiedGrantResolver(
+                root, SQLiteOwnerGrantRegistry(tmp_path / "grants.sqlite3")
+            )
+        ),
+        protected_resources=ProtectedResourceRegistry(
+            tmp_path / "resources.sqlite3", root
+        ),
     )
 
     result = authority.verify(_envelope(), expected_nonce="challenge")
