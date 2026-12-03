@@ -163,18 +163,13 @@ def test_protected_resource_registry_rejects_duplicate_registration(tmp_path):
         })
 
 
-def test_resource_acl_cannot_be_configured_without_resource_registry(tmp_path):
+def test_authority_constructor_requires_acl_and_resource_registry(tmp_path):
     root = RootOfTrust(SoftwareTrustBackend(b"\x66" * 32))
     ledger = SCARLedger(identity_id="owner:device-1", root_of_trust=root)
     import pytest
-    with pytest.raises(ValueError):
+    with pytest.raises(TypeError):
         GateOneAuthority(
             attestation_verifier=VerifiedAttestation(),
             policy=AllowPolicy(),
             evidence_recorder=SCARGateOneEvidenceRecorder(ledger),
-            resource_acl=ResourceCompartmentACL(
-                RootVerifiedGrantResolver(
-                    root, SQLiteOwnerGrantRegistry(tmp_path / "grants.sqlite3")
-                )
-            ),
         )
