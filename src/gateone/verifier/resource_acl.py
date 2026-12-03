@@ -283,3 +283,125 @@ class ResourceCompartmentACL:
         if request.action not in grant.actions:
             return ACLDecision(ACLOutcome.DENY, "ACTION_NOT_GRANTED", grant.grant_id, grant.policy_version)
         return ACLDecision(ACLOutcome.ALLOW, "EXACT_GRANT_MATCH", grant.grant_id, grant.policy_version)
+
+
+@dataclass(frozen=True)
+class ProtectedResource:
+    """Owner-registered resource classification used to force ACL routing."""
+
+    resource_id: str
+    audience: str
+    compartment: str
+    policy_version: str
+
+    def payload(self) -> dict[str, str]:
+        return {
+            "resource_id": self.resource_id,
+            "audience": self.audience,
+            "compartment": self.compartment,
+            "policy_version": self.policy_version,
+        }
+
+    @classmethod
+    def from_payload(cls, value: dict[str, Any]) -> "ProtectedResource":
+        required = {"resource_id", "audience", "compartment", "policy_version"}
+        if not isinstance(value, dict) or set(value) != required:
+            raise GrantIntegrityError("Protected-resource schema is invalid.")
+        if any(not isinstance(value[k], str) or not value[k].strip() for k in required):
+            raise GrantIntegrityError("Protected-resource fields must be non-empty strings.")
+        if any("*" in value[k] for k in ("resource_id", "audience", "compartment")):
+            raise GrantIntegrityError("Protected-resource bindings cannot contain wildcards.")
+        return cls(**value)
+
+
+@dataclass(frozen=True)
+class SignedProtectedResource:
+    resource: ProtectedResource
+    signed: SignedObject
+
+    def to_record(self) -> str:
+        return json.dumps(
+            {"resource": self.resource.payload(), "signed": asdict(self.signed)},
+            sort_keys=True, separators=(",", ":"),
+        )
+
+    @classmethod
+    def from_record(cls, record: str) -> "SignedProtectedResource":
+        try:
+            document = json.loads(record)
+            if set(document) != {"resource", "signed"} or set(document["signed"]) != {
+                "payload_hash", "signature", "signer", "timestamp", "algorithm"
+            }:
+                raise ValueError("unexpected protected-resource envelope fields")
+            return cls(
+                ProtectedResource.from_payload(document["resource"]),
+                SignedObject(**document["signed"]),
+            )
+        except (KeyError, TypeError, json.JSONDecodeError, ValueError) as exc:
+            if isinstance(exc, GrantError):
+                raise
+            raise GrantIntegrityError(f"Malformed protected-resource record: {exc}") from exc
+
+
+class ProtectedResourceNotRegistered(GrantError):
+    """The exact resource identifier is not classified as protected."""
+
+
+class ProtectedResourceRegistry:
+    """Owner-controlled, insert-only registry of root-signed protected resources."""
+
+    def __init__(self, path: str | Path, root: RootOfTrust) -> None:
+        self.path = Path(path).expanduser().resolve()
+        self._root = root
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        os.chmod(self.path.parent, 0o700)
+        with self._connect() as connection:
+            connection.execute(
+                "CREATE TABLE IF NOT EXISTS protected_resources ("
+                "resource_id TEXT PRIMARY KEY, record TEXT NOT NULL)"
+            )
+        os.chmod(self.path, 0o600)
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.path, timeout=5.0)
+        connection.execute("PRAGMA journal_mode=WAL")
+        connection.execute("PRAGMA synchronous=FULL")
+        return connection
+
+    def register(self, proposal: dict[str, Any]) -> SignedProtectedResource:
+        resource = ProtectedResource.from_payload(proposal)
+        signed = self._root.sign(canonical_bytes(resource.payload()))
+        if signed.signer != self._root.identity.identity_id:
+            raise GrantIntegrityError("Protected-resource signer identity mismatch.")
+        envelope = SignedProtectedResource(resource, signed)
+        with self._connect() as connection:
+            try:
+                connection.execute(
+                    "INSERT INTO protected_resources(resource_id, record) VALUES (?, ?)",
+                    (resource.resource_id, envelope.to_record()),
+                )
+            except sqlite3.IntegrityError as exc:
+                raise GrantIntegrityError("Protected-resource registrations are immutable.") from exc
+        os.chmod(self.path, 0o600)
+        return envelope
+
+    def resolve(self, resource_id: str) -> ProtectedResource:
+        if not isinstance(resource_id, str) or not resource_id.strip():
+            raise GrantIntegrityError("A canonical resource identifier is required.")
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT record FROM protected_resources WHERE resource_id = ?",
+                (resource_id,),
+            ).fetchone()
+        if row is None:
+            raise ProtectedResourceNotRegistered("Resource is not registered as protected.")
+        envelope = SignedProtectedResource.from_record(row[0])
+        if envelope.signed.signer != self._root.identity.identity_id:
+            raise GrantIntegrityError("Protected-resource signer is not the configured owner root.")
+        if envelope.signed.algorithm != self._root.backend.algorithm:
+            raise GrantIntegrityError("Protected-resource signature algorithm mismatch.")
+        if not self._root.verify(canonical_bytes(envelope.resource.payload()), envelope.signed):
+            raise GrantIntegrityError("Protected-resource signature verification failed.")
+        if envelope.resource.resource_id != resource_id:
+            raise GrantIntegrityError("Protected-resource registry key does not match its signed payload.")
+        return ProtectedResource.from_payload(envelope.resource.payload())
