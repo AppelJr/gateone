@@ -59,13 +59,9 @@ class GateOneAuthority:
         attestation_verifier: AttestationVerifier,
         policy: AuthorityPolicy,
         evidence_recorder: GateOneEvidenceRecorder,
-        resource_acl: ResourceCompartmentACL | None = None,
-        protected_resources: ProtectedResourceRegistry | None = None,
+        resource_acl: ResourceCompartmentACL,
+        protected_resources: ProtectedResourceRegistry,
     ) -> None:
-        if (resource_acl is None) != (protected_resources is None):
-            raise ValueError(
-                "Protected-resource routing requires both a registry and an ACL resolver."
-            )
         self._attestation_verifier = attestation_verifier
         self._policy = policy
         self._evidence_recorder = evidence_recorder
@@ -86,10 +82,7 @@ class GateOneAuthority:
         decision = self._policy.decide(verification)
         acl_decision: ACLDecision | None = None
 
-        if (
-            self._protected_resources is not None
-            and decision.outcome is AuthorityOutcome.ALLOW
-        ):
+        if decision.outcome is AuthorityOutcome.ALLOW:
             if resource_request is None:
                 acl_decision = ACLDecision(
                     ACLOutcome.DENY, "RESOURCE_REQUEST_REQUIRED", None, None
