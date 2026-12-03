@@ -173,3 +173,54 @@ def test_authority_constructor_requires_acl_and_resource_registry(tmp_path):
             policy=AllowPolicy(),
             evidence_recorder=SCARGateOneEvidenceRecorder(ledger),
         )
+
+
+def test_protected_resource_registry_detects_tampering(tmp_path):
+    from dataclasses import replace
+    import pytest
+    from gateone.verifier.resource_acl import GrantIntegrityError
+
+    root = RootOfTrust(SoftwareTrustBackend(b"\\x77" * 32))
+    registry = ProtectedResourceRegistry(tmp_path / "resources.sqlite3", root)
+    envelope = registry.register({
+        "resource_id": "memory:tamper",
+        "audience": "service:memory",
+        "compartment": "private",
+        "policy_version": "1.0.0",
+    })
+    tampered = replace(
+        envelope,
+        resource=replace(envelope.resource, compartment="public"),
+    )
+    with registry._connect() as connection:
+        connection.execute(
+            "UPDATE protected_resources SET record = ? WHERE resource_id = ?",
+            (tampered.to_record(), "memory:tamper"),
+        )
+    with pytest.raises(GrantIntegrityError):
+        registry.resolve("memory:tamper")
+
+
+def test_scar_records_acl_allow_and_deny_with_grant_provenance(tmp_path):
+    from gateone.verifier.resource_acl import GrantIntegrityError
+
+    authority, ledger, request = _configured_authority(tmp_path)
+    allowed = authority.verify(
+        _envelope(), expected_nonce="nonce", resource_request=request
+    )
+    denied_request = ResourceRequest(
+        subject=request.subject,
+        audience=request.audience,
+        compartment=request.compartment,
+        resource_id=request.resource_id,
+        action="admin",
+        grant_id=request.grant_id,
+    )
+    denied = authority.verify(
+        _envelope(), expected_nonce="nonce", resource_request=denied_request
+    )
+    assert allowed.evidence.metadata["resource_acl"]["decision"] == "allow"
+    assert allowed.evidence.metadata["resource_acl"]["grant_id"] == request.grant_id
+    assert denied.evidence.metadata["resource_acl"]["decision"] == "deny"
+    assert denied.evidence.metadata["resource_acl"]["reason_code"] == "ACTION_NOT_GRANTED"
+    assert ledger.verify_integrity()
