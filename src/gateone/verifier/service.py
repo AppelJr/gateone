@@ -108,6 +108,16 @@ class GateOneAuthority:
                         )
                     else:
                         acl_decision = self._resource_acl.authorize(resource_request)
+                        if (
+                            acl_decision.outcome is ACLOutcome.ALLOW
+                            and acl_decision.policy_version != protected.policy_version
+                        ):
+                            acl_decision = ACLDecision(
+                                ACLOutcome.DENY,
+                                "POLICY_VERSION_MISMATCH",
+                                acl_decision.grant_id,
+                                protected.policy_version,
+                            )
                 except GrantError:
                     acl_decision = ACLDecision(
                         ACLOutcome.DENY, "PROTECTED_RESOURCE_NOT_REGISTERED",
