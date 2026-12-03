@@ -14,7 +14,7 @@
       "name": "cryptography",
       "scope": "runtime",
       "source": "pyproject.toml",
-      "version": "49.0.0"
+      "version": "50.0.2"
     },
     {
       "ecosystem": "pip",
@@ -48,9 +48,9 @@
   "repository": "AppelJr/gateone",
   "schema": "Sovereignty-AI-Gate-SBOM-v1",
   "verification": {
-    "constraints/py312.txt.sha256": "193e86e0e678ef4872a0dd71ef3072f3fee55c1d1219a7af9bfeac0add66ffee",
-    "package-lock.json.sha256": "4128b08e2cfd41c3ba8315e34ef43badae71b06055c5d405c796867cc27da5db",
+    "constraints/py312.txt.sha256": "f44a72f7cab873b6fefc331f783ca67fd20f0902b41888332c1461cbbc920405",
+    "package-lock.json.sha256": "97d24616b14869b1a0e311c688a5b9766a4714abdee3fb6386c00c6db9efeeef",
     "package.json.sha256": "22481ca10fff2af29734af175fd1f913f9db7211b7c6143fc8b1df6ddc050d90",
-    "pyproject.toml.sha256": "fc7b0e9c6bb1560e84539ab215fe6ad7c330ee44387c3b748710963e9933d999"
+    "pyproject.toml.sha256": "32b26933b8b6d34eda3ba9135a99a131653620bda8407a79529b957ca73ce33d"
   }
 }
