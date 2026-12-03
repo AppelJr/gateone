@@ -224,3 +224,37 @@ def test_scar_records_acl_allow_and_deny_with_grant_provenance(tmp_path):
     assert denied.evidence.metadata["resource_acl"]["decision"] == "deny"
     assert denied.evidence.metadata["resource_acl"]["reason_code"] == "ACTION_NOT_GRANTED"
     assert ledger.verify_integrity()
+
+
+def test_grant_policy_version_must_match_protected_resource(tmp_path):
+    authority, _, request = _configured_authority(tmp_path)
+    from gateone.verifier.resource_acl import GrantIntegrityError, ResourceGrantIssuer
+    # Replace the grant fixture with a distinct, valid signed grant whose
+    # policy version does not match the registered resource's policy.
+    root = authority._protected_resources._root
+    grant_registry = authority._resource_acl._resolver._registry
+    now = datetime.now(timezone.utc)
+    ResourceGrantIssuer(root, grant_registry).issue({
+        "grant_id": "grant-policy-drift",
+        "subject": request.subject,
+        "audience": request.audience,
+        "compartment": request.compartment,
+        "resource_id": request.resource_id,
+        "actions": ["read"],
+        "issued_at": now.isoformat(),
+        "expires_at": (now + timedelta(hours=1)).isoformat(),
+        "policy_version": "2.0.0",
+    })
+    altered = ResourceRequest(
+        subject=request.subject,
+        audience=request.audience,
+        compartment=request.compartment,
+        resource_id=request.resource_id,
+        action="read",
+        grant_id="grant-policy-drift",
+    )
+    result = authority.verify(
+        _envelope(), expected_nonce="nonce", resource_request=altered
+    )
+    assert result.decision.outcome is AuthorityOutcome.DENY
+    assert result.acl_decision.reason_code == "POLICY_VERSION_MISMATCH"
