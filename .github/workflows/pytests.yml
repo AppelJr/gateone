@@ -2,7 +2,7 @@ name: Python Tests
 
 on:
   push:
-    branches: ["main", "copilot/**", "feature/**"]
+    branches: ["main", "copilot/**", "feature/**", "feat/**"]
   pull_request:
     branches: ["main"]
 
