@@ -1,0 +1,38 @@
+name: PQC Native Source Validation
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - ".gitmodules"
+      - "third_party/pqc/**"
+      - "integration/pqc-circuit/**"
+      - ".github/workflows/pqc-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-source-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout GateOne
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          submodules: false
+
+      - name: Initialize only production-candidate source pins
+        run: |
+          git submodule update --init --depth 1 \
+            third_party/pqc/mlkem-native \
+            third_party/pqc/mldsa-native
+
+      - name: Show pinned source revisions
+        run: |
+          git -C third_party/pqc/mlkem-native rev-parse HEAD
+          git -C third_party/pqc/mldsa-native rev-parse HEAD
+
+      - name: Build and run upstream native test suites
+        run: bash integration/pqc-circuit/build-native.sh
