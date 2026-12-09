@@ -14,6 +14,8 @@ from sia.authority_gate import (
 )
 from sia.genesis_adapter import authorize_genesis_envelope
 
+GENESIS_SCHEMA_VERSION = "sovereignty.genesis.task-envelope.v2"
+
 
 class FakeAuthority:
     def __init__(self, allowed: bool = True):
@@ -32,8 +34,16 @@ class FakeAuthority:
         )
 
 
+def _unsigned_body(body):
+    return {
+        key: value for key, value in body.items()
+        if key not in {"digest", "signature_b64"}
+    }
+
+
 def make_envelope(now: datetime) -> dict:
     body = {
+        "schema_version": GENESIS_SCHEMA_VERSION,
         "envelope_id": "env-001",
         "ts": now.isoformat(),
         "actor": "owner:device",
@@ -51,7 +61,7 @@ def make_envelope(now: datetime) -> dict:
         "signature_b64": "test-signature",
     }
     body["digest"] = hashlib.sha256(
-        json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        json.dumps(_unsigned_body(body), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
     ).hexdigest()
     return body
 
@@ -101,7 +111,7 @@ def run(envelope, authority=None, request=None, **overrides):
     return result, evidence
 
 
-def test_valid_genesis_envelope_reaches_gate_and_binds_provenance():
+def test_valid_genesis_v2_envelope_reaches_gate_and_binds_provenance():
     now = datetime.now(timezone.utc)
     authority = FakeAuthority()
     result, evidence = run(make_envelope(now), authority=authority)
@@ -110,11 +120,31 @@ def test_valid_genesis_envelope_reaches_gate_and_binds_provenance():
     assert result.authorization.reason_code == "AUTHORIZED"
     assert len(authority.requests) == 1
     metadata = authority.requests[0].metadata
+    assert metadata["genesis_schema_version"] == GENESIS_SCHEMA_VERSION
     assert metadata["genesis_envelope_id"] == "env-001"
     assert metadata["genesis_target"] == "resource:one"
     assert metadata["genesis_policy_epoch"] == 7
     assert metadata["gate_approval_id"] == "gate-approval-1"
     assert evidence == []
+
+
+def test_signature_field_is_not_part_of_unsigned_digest():
+    envelope = make_envelope(datetime.now(timezone.utc))
+    original_digest = envelope["digest"]
+    envelope["signature_b64"] = "different-signature-bytes"
+    recalculated = hashlib.sha256(
+        json.dumps(_unsigned_body(envelope), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    ).hexdigest()
+    assert recalculated == original_digest
+
+
+def test_unsupported_schema_version_is_denied():
+    envelope = make_envelope(datetime.now(timezone.utc))
+    envelope["schema_version"] = "sovereignty.genesis.task-envelope.v1"
+    result, evidence = run(envelope)
+    assert result.accepted is False
+    assert result.reason == "UNSUPPORTED_GENESIS_SCHEMA_VERSION"
+    assert evidence
 
 
 def test_invalid_digest_is_denied_and_recorded_before_gate():
@@ -173,9 +203,8 @@ def test_genesis_scope_cannot_exceed_gate_capability():
     authority = FakeAuthority()
     envelope = make_envelope(datetime.now(timezone.utc))
     envelope["constraints"]["scope"].append("memory.write")
-    body = {key: value for key, value in envelope.items() if key != "digest"}
     envelope["digest"] = hashlib.sha256(
-        json.dumps(body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+        json.dumps(_unsigned_body(envelope), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
     ).hexdigest()
     result, evidence = run(
         envelope,
@@ -227,7 +256,7 @@ def test_gate_denial_is_preserved_and_not_overridden():
 def test_unknown_envelope_fields_are_rejected():
     envelope = make_envelope(datetime.now(timezone.utc))
     envelope["signed"] = True
-    with pytest.raises(ValueError, match="strict Genesis contract"):
+    with pytest.raises(ValueError, match="strict Genesis v2 contract"):
         run(envelope)
 
 
