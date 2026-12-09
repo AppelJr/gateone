@@ -57,9 +57,9 @@ receipt = authority.recover(
     receipt_path="/var/lib/gateone/scar/recovery-receipt.json",
 )
 
-# Obtain this public key from a separately trusted/pinned registry.
-trusted_key = bytes.fromhex(receipt.recovery_public_key)
-assert verify_recovery_receipt(receipt, trusted_public_key=trusted_key)
+# Verification requires the public key previously pinned in your trust registry.
+# Pass those registry bytes to verify_recovery_receipt; do not trust the
+# public key merely because it is embedded in this receipt.
 print(receipt.to_dict())
 ```
 
