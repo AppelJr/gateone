@@ -174,6 +174,12 @@ def test_authorized_genesis_v3_issues_a_verifiable_downstream_receipt(tmp_path):
         assert result.accepted is True
         assert receipt is not None
         payload = receipt.to_dict()
+        assert set(payload["audiences"]) == {
+            "sovereignty-ai-gate",
+            "devassist420",
+            "sovereignty-ai-studio",
+            "git-sovereign",
+        }
         assert verify_gate_authorization_receipt(
             payload,
             public_key_b64=public_key_b64,
