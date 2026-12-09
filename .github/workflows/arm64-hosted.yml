@@ -32,7 +32,7 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           repository: Sovereignty-0ne/Genesis
-          ref: 2d5bffde019eb95ebbf141bfb20e657251f72004
+          ref: ad0048c16e931eb47a4cca17f20b833dee535cc7
           path: third_party/provenance/genesis
           persist-credentials: false
 
