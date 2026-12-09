@@ -13,6 +13,8 @@ from sovereignty_core.audit.recovery import (
     RecoveryError,
     RecoveryKeyStore,
     SCARRecoveryAuthority,
+    SCARRootKeyStore,
+    open_persistent_scar,
     verify_recovery_receipt,
 )
 from sovereignty_core.audit.scar import SCARActor, SCARLedgerError
@@ -150,3 +152,43 @@ def test_recovery_key_refuses_permissive_private_key_file(tmp_path):
 
     with pytest.raises(RecoveryError, match="permissions"):
         RecoveryKeyStore(key_path)
+
+
+def test_persistent_root_key_survives_restart_and_verifies_scar(tmp_path):
+    journal = tmp_path / "scar.jsonl"
+    root_path = tmp_path / "root" / "scar-root.key"
+    first = open_persistent_scar(
+        identity_id="human-stable-root",
+        storage_path=journal,
+        root_key_path=root_path,
+    )
+    first.append_event("BEFORE_RESTART", actor=SCARActor.DEVICE)
+    first_identity = SCARRootKeyStore(root_path).identity_id
+
+    restarted = open_persistent_scar(
+        identity_id="human-stable-root",
+        storage_path=journal,
+        root_key_path=root_path,
+    )
+
+    assert restarted.device_id == first_identity
+    assert restarted.verify_integrity() is True
+    assert len(restarted.events) == 1
+    assert stat.S_IMODE(root_path.stat().st_mode) == 0o600
+
+
+def test_new_root_key_cannot_authenticate_an_existing_journal(tmp_path):
+    journal = tmp_path / "scar.jsonl"
+    first = open_persistent_scar(
+        identity_id="human-stable-root",
+        storage_path=journal,
+        root_key_path=tmp_path / "root-a" / "scar-root.key",
+    )
+    first.append_event("SIGNED_BY_ROOT_A", actor=SCARActor.DEVICE)
+
+    with pytest.raises(SCARLedgerError, match="verification failed"):
+        open_persistent_scar(
+            identity_id="human-stable-root",
+            storage_path=journal,
+            root_key_path=tmp_path / "root-b" / "scar-root.key",
+        )
