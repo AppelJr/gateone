@@ -60,7 +60,7 @@ class LocalGenesisGateRuntime:
         request: OperationRequest,
         *,
         signer,
-        audiences: tuple[str, ...] = ("sovereignty-ai-gate", "devassist420"),
+        audiences: tuple[str, ...] = ("sovereignty-ai-gate", "devassist420", "sovereignty-ai-studio", "git-sovereign"),
         lifetime_seconds: int = 120,
         now: datetime | None = None,
     ) -> tuple[GenesisGateResult, GateAuthorizationReceipt | None]:
