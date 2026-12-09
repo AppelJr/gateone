@@ -86,6 +86,7 @@ class LocalGenesisGateRuntime:
             audiences=audiences,
             lifetime_seconds=lifetime_seconds,
             now=now,
+            authorization_id=str(envelope.get("approval_id", "")),
         )
         return result, receipt
 
