@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-import hashlib
+from blake3 import blake3
 import json
 from datetime import datetime, timedelta, timezone
 
@@ -14,7 +14,7 @@ from sia.authority_gate import (
 )
 from sia.genesis_adapter import authorize_genesis_envelope
 
-GENESIS_SCHEMA_VERSION = "sovereignty.genesis.task-envelope.v2"
+GENESIS_SCHEMA_VERSION = "sovereignty.genesis.task-envelope.v3"
 
 
 class FakeAuthority:
@@ -41,7 +41,7 @@ def _unsigned_body(body):
     }
 
 
-GENESIS_SCHEMA_VERSION = "sovereignty.genesis.task-envelope.v2"
+GENESIS_SCHEMA_VERSION = "sovereignty.genesis.task-envelope.v3"
 
 
 def _unsigned_body(body):
@@ -51,7 +51,8 @@ def _unsigned_body(body):
 def make_envelope(now: datetime) -> dict:
     body = {
         "schema_version": GENESIS_SCHEMA_VERSION,
-        "schema_version": GENESIS_SCHEMA_VERSION,
+        "hash_algorithm": "BLAKE3-512",
+        "signature_algorithm": "ML-DSA-87",
         "envelope_id": "env-001",
         "ts": now.isoformat(),
         "actor": "owner:device",
@@ -64,13 +65,13 @@ def make_envelope(now: datetime) -> dict:
             "expires_at": (now + timedelta(minutes=2)).isoformat(),
             "scope": ["memory.read"],
         },
-        "parent_hash": "a" * 64,
+        "parent_hash": "a" * 128,
         "approval_id": "gate-approval-1",
         "signature_b64": "test-signature",
     }
-    body["digest"] = hashlib.sha256(
+    body["digest"] = blake3(
         json.dumps(_unsigned_body(body), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-    ).hexdigest()
+    ).hexdigest(length=64)
     return body
 
 
@@ -94,18 +95,18 @@ def run(envelope, authority=None, request=None, **overrides):
     evidence = []
     kwargs = {
         "signature_verifier": lambda actor, digest, signature: (
-            actor == "owner:device" and len(digest) == 32 and signature == "test-signature"
+            actor == "owner:device" and len(digest) == 64 and signature == "test-signature"
         ),
         "policy_epoch_verifier": lambda epoch: epoch == 7,
         "evidence_recorder": evidence.append,
-        "parent_hash_verifier": lambda parent_hash: parent_hash == "a" * 64,
+        "parent_hash_verifier": lambda parent_hash: parent_hash == "a" * 128,
         "replay_guard": lambda envelope_id, digest: True,
         "approval_verifier": lambda approval_id, actor, target, intent, digest: (
             approval_id == "gate-approval-1"
             and actor == "owner:device"
             and target == "resource:one"
             and intent == "read authorized context"
-            and len(digest) == 64
+            and len(digest) == 128
         ),
         "now": now,
     }
@@ -119,7 +120,7 @@ def run(envelope, authority=None, request=None, **overrides):
     return result, evidence
 
 
-def test_valid_genesis_v2_envelope_reaches_gate_and_binds_provenance():
+def test_valid_genesis_v3_envelope_reaches_gate_and_binds_provenance():
     now = datetime.now(timezone.utc)
     authority = FakeAuthority()
     result, evidence = run(make_envelope(now), authority=authority)
@@ -140,9 +141,9 @@ def test_signature_field_is_not_part_of_unsigned_digest():
     envelope = make_envelope(datetime.now(timezone.utc))
     original_digest = envelope["digest"]
     envelope["signature_b64"] = "different-signature-bytes"
-    recalculated = hashlib.sha256(
+    recalculated = blake3(
         json.dumps(_unsigned_body(envelope), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-    ).hexdigest()
+    ).hexdigest(length=64)
     assert recalculated == original_digest
 
 
@@ -211,9 +212,9 @@ def test_genesis_scope_cannot_exceed_gate_capability():
     authority = FakeAuthority()
     envelope = make_envelope(datetime.now(timezone.utc))
     envelope["constraints"]["scope"].append("memory.write")
-    envelope["digest"] = hashlib.sha256(
+    envelope["digest"] = blake3(
         json.dumps(_unsigned_body(envelope), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-    ).hexdigest()
+    ).hexdigest(length=64)
     result, evidence = run(
         envelope,
         authority=authority,
@@ -264,7 +265,7 @@ def test_gate_denial_is_preserved_and_not_overridden():
 def test_unknown_envelope_fields_are_rejected():
     envelope = make_envelope(datetime.now(timezone.utc))
     envelope["signed"] = True
-    with pytest.raises(ValueError, match="strict Genesis v2 contract"):
+    with pytest.raises(ValueError, match="strict Genesis v3 contract"):
         run(envelope)
 
 
@@ -285,13 +286,13 @@ def test_all_trust_callbacks_are_mandatory():
             authorize_genesis_envelope(FakeAuthority(), envelope, make_request(), **kwargs)
 
 
-def test_signature_field_is_excluded_from_v2_digest():
+def test_signature_field_is_excluded_from_v3_digest():
     envelope = make_envelope(datetime.now(timezone.utc))
     digest = envelope["digest"]
     envelope["signature_b64"] = "different-signature"
-    recalculated = hashlib.sha256(
+    recalculated = blake3(
         json.dumps(_unsigned_body(envelope), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
-    ).hexdigest()
+    ).hexdigest(length=64)
     assert recalculated == digest
 
 
