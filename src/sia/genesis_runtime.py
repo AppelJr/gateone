@@ -1,6 +1,6 @@
 """Local Genesis → GateOne composition root.
 
-This composes the strict v2 adapter with the concrete SQLite trust providers.
+This composes the strict v3 adapter with the concrete SQLite trust providers.
 Provisioning remains an offline owner operation; this module exposes no HTTP,
 MCP, provider, or network provisioning endpoint.
 """
@@ -43,7 +43,7 @@ class LocalGenesisGateRuntime:
         max_age_seconds: int = 300,
         max_future_skew_seconds: int = 30,
     ) -> GenesisGateResult:
-        """Verify Genesis v2 against durable local trust, then ask GateOne."""
+        """Verify Genesis v3 against durable local trust, then ask GateOne."""
         return authorize_genesis_envelope(
             self._authority,
             envelope,
