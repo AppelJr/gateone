@@ -65,6 +65,28 @@ class PersistentSCARLedger(SCARLedger):
         self.reload()
 
     @property
+    def events(self):
+        """Return the latest verified on-disk snapshot."""
+        self.reload()
+        return super().events
+
+    def get_merkle_root(self):
+        self.reload()
+        return super().get_merkle_root()
+
+    def prove_event(self, index: int):
+        self.reload()
+        return super().prove_event(index)
+
+    def attest_merkle_root(self, *, created_at: str | None = None):
+        self.reload()
+        return super().attest_merkle_root(created_at=created_at)
+
+    def export_audit_bundle(self):
+        self.reload()
+        return super().export_audit_bundle()
+
+    @property
     def storage_path(self) -> Path:
         return self._storage_path
 
@@ -170,6 +192,16 @@ class PersistentSCARLedger(SCARLedger):
                         raise OSError("journal append made no forward progress")
                     view = view[written:]
                 os.fsync(fd)
+                if not self._storage_path.parent.exists():
+                    raise SCARLedgerError("SCAR journal parent directory disappeared.")
+                directory_flags = os.O_RDONLY
+                if hasattr(os, "O_DIRECTORY"):
+                    directory_flags |= os.O_DIRECTORY
+                directory_fd = os.open(self._storage_path.parent, directory_flags)
+                try:
+                    os.fsync(directory_fd)
+                finally:
+                    os.close(directory_fd)
             except Exception as exc:
                 self._events.pop()
                 if isinstance(exc, SCARLedgerError):
