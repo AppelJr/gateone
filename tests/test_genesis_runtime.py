@@ -14,6 +14,7 @@ from sia.authority_gate import (
     OperationRequest,
 )
 from sia.genesis_runtime import LocalGenesisGateRuntime
+from sia.authorization_receipt import verify_gate_authorization_receipt
 
 SCHEMA = "sovereignty.genesis.task-envelope.v3"
 
@@ -145,3 +146,46 @@ def test_real_local_trust_store_rejects_signature_tampering_and_records_denial(t
         assert result.reason == "GENESIS_SIGNATURE_INVALID"
         assert authority.requests == []
         assert runtime.trust_store.verify_denial_chain() is True
+
+
+def test_authorized_genesis_v3_issues_a_verifiable_downstream_receipt(tmp_path):
+    oqs = pytest.importorskip("oqs", reason="ML-DSA-87 backend unavailable on this runner")
+    authority = FakeAuthority()
+    runtime = LocalGenesisGateRuntime(authority, tmp_path / "receipt-trust.sqlite3")
+    runtime.trust_store.set_policy_epoch(7)
+
+    with oqs.Signature("ML-DSA-87") as signer:
+        public_key = signer.generate_keypair()
+        public_key_b64 = base64.b64encode(public_key).decode("ascii")
+        runtime.trust_store.provision_actor("owner:device", public_key_b64)
+        runtime.trust_store.provision_parent("a" * 128)
+        now = datetime.now(timezone.utc)
+        envelope, digest = _signed_envelope(
+            signer.sign, envelope_id="env-receipt", now=now
+        )
+        runtime.trust_store.provision_approval(
+            envelope["approval_id"], envelope["actor"], envelope["target"],
+            envelope["intent"], digest,
+        )
+
+        result, receipt = runtime.authorize_and_issue_receipt(
+            envelope, _request(), signer=signer.sign, now=now
+        )
+        assert result.accepted is True
+        assert receipt is not None
+        payload = receipt.to_dict()
+        assert verify_gate_authorization_receipt(
+            payload,
+            public_key_b64=public_key_b64,
+            expected_task_id=envelope["envelope_id"],
+            expected_audience="devassist420",
+            now=now,
+        ) is True
+        payload["capability_id"] = "cap-admin"
+        assert verify_gate_authorization_receipt(
+            payload,
+            public_key_b64=public_key_b64,
+            expected_task_id=envelope["envelope_id"],
+            expected_audience="devassist420",
+            now=now,
+        ) is False
