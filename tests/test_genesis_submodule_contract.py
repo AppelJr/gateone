@@ -5,8 +5,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from cryptography.hazmat.primitives import serialization
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+import oqs
 
 GENESIS_ROOT = Path(__file__).resolve().parents[1] / "third_party" / "provenance" / "genesis"
 if not (GENESIS_ROOT / "task_envelope.py").is_file():
@@ -54,14 +53,12 @@ def _request():
     )
 
 
-def test_genesis_submodule_v2_envelope_is_verified_by_gateone_runtime(tmp_path):
+def test_genesis_submodule_v3_mldsa_envelope_is_verified_by_gateone_runtime(tmp_path):
     now = datetime.now(timezone.utc)
-    private_key = Ed25519PrivateKey.generate()
-    public_key = private_key.public_key().public_bytes(
-        serialization.Encoding.Raw, serialization.PublicFormat.Raw
-    )
+    signer = oqs.Signature("ML-DSA-87")
+    public_key = signer.generate_keypair()
     approval_id = "gate-approval-cross-repo"
-    parent_hash = "a" * 64
+    parent_hash = "a" * 128
 
     genesis = TaskEnvelope(
         envelope_id="genesis-cross-repo-001",
@@ -79,7 +76,7 @@ def test_genesis_submodule_v2_envelope_is_verified_by_gateone_runtime(tmp_path):
         parent_hash=parent_hash,
         approval_id=approval_id,
     )
-    envelope = genesis.signed(private_key.sign).to_dict()
+    envelope = genesis.signed(signer.sign).to_dict()
 
     authority = RecordingAuthority()
     runtime = LocalGenesisGateRuntime(authority, tmp_path / "genesis-gate.sqlite3")
@@ -97,7 +94,7 @@ def test_genesis_submodule_v2_envelope_is_verified_by_gateone_runtime(tmp_path):
     )
 
     result = runtime.authorize(envelope, _request(), now=now)
-    assert envelope["schema_version"] == "sovereignty.genesis.task-envelope.v2"
+    assert envelope["schema_version"] == "sovereignty.genesis.task-envelope.v3"
     assert result.accepted is True
     assert result.authorization.reason_code == "AUTHORIZED"
     assert len(authority.requests) == 1
