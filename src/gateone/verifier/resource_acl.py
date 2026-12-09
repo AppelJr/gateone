@@ -6,6 +6,7 @@ before the ACL evaluates exact resource and compartment bindings.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
@@ -13,7 +14,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-from typing import Any, Protocol
+from typing import Any, Iterator, Protocol
 
 from sia.utils.canonical import canonical_bytes
 from sovereignty_core.identity.root_of_trust import RootOfTrust, SignedObject
@@ -149,11 +150,16 @@ class SQLiteOwnerGrantRegistry:
             )
         os.chmod(self.path, 0o600)
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        """Yield a SQLite connection and always close it on context exit."""
         connection = sqlite3.connect(self.path, timeout=5.0)
-        connection.execute("PRAGMA journal_mode=WAL")
-        connection.execute("PRAGMA synchronous=FULL")
-        return connection
+        try:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute("PRAGMA synchronous=FULL")
+            yield connection
+        finally:
+            connection.close()
 
     def put(self, signed_grant: SignedResourceGrant) -> None:
         with self._connect() as connection:
@@ -362,11 +368,16 @@ class ProtectedResourceRegistry:
             )
         os.chmod(self.path, 0o600)
 
-    def _connect(self) -> sqlite3.Connection:
+    @contextmanager
+    def _connect(self) -> Iterator[sqlite3.Connection]:
+        """Yield a SQLite connection and always close it on context exit."""
         connection = sqlite3.connect(self.path, timeout=5.0)
-        connection.execute("PRAGMA journal_mode=WAL")
-        connection.execute("PRAGMA synchronous=FULL")
-        return connection
+        try:
+            connection.execute("PRAGMA journal_mode=WAL")
+            connection.execute("PRAGMA synchronous=FULL")
+            yield connection
+        finally:
+            connection.close()
 
     def register(self, proposal: dict[str, Any]) -> SignedProtectedResource:
         resource = ProtectedResource.from_payload(proposal)
