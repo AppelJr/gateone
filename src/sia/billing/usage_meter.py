@@ -217,7 +217,7 @@ class SQLiteUsageMeter:
             "platform_amount": _money(platform_amount),
         }
 
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute("BEGIN IMMEDIATE")
             existing = connection.execute(
                 "SELECT * FROM usage_events WHERE idempotency_key = ?",
@@ -295,7 +295,7 @@ class SQLiteUsageMeter:
         return UsageEvent(**{key: row[key] for key in UsageEvent.__dataclass_fields__})
 
     def read_all(self) -> tuple[UsageEvent, ...]:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             rows = connection.execute(
                 "SELECT * FROM usage_events ORDER BY sequence"
             ).fetchall()
