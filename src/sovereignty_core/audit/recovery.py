@@ -9,6 +9,7 @@ root key, or a hardware/PQC key.
 from __future__ import annotations
 
 import os
+import secrets
 import stat
 import tempfile
 from dataclasses import dataclass
@@ -26,6 +27,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import (
 from sia.utils.canonical import canonical_bytes
 from sovereignty_core.audit.persistent_scar import PersistentSCARLedger
 from sovereignty_core.audit.scar import SCARActor, SCAREvent
+from sovereignty_core.identity.root_of_trust import RootOfTrust, SoftwareTrustBackend
 
 
 HASH_ALGORITHM = "BLAKE3-512"
@@ -82,6 +84,104 @@ class RecoveryReceipt:
     def to_dict(self) -> dict[str, Any]:
         """Return the complete public receipt; never includes private key data."""
         return {**self.signing_document(), "signature": self.signature}
+
+
+class SCARRootKeyStore:
+    """Persist the stable local root secret used to sign and verify SCAR events.
+
+    The key is created before the first event and must be backed up under the
+    deployment's protected recovery procedure. If an older journal was signed
+    with a different ephemeral key, this new key cannot authenticate it.
+    """
+
+    def __init__(self, secret_path: str | os.PathLike[str]) -> None:
+        self.path = Path(secret_path).expanduser().absolute()
+        self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        if stat.S_IMODE(self.path.parent.stat().st_mode) & 0o077:
+            raise RecoveryError("SCAR root-key directory must not grant group/other access.")
+        self._secret = self._load_or_create()
+        self._root = RootOfTrust(SoftwareTrustBackend(self._secret))
+
+    def _read_secret(self) -> bytes:
+        flags = os.O_RDONLY
+        if hasattr(os, "O_NOFOLLOW"):
+            flags |= os.O_NOFOLLOW
+        fd = os.open(self.path, flags)
+        try:
+            info = os.fstat(fd)
+            if not stat.S_ISREG(info.st_mode):
+                raise RecoveryError("SCAR root-key path is not a regular file.")
+            if stat.S_IMODE(info.st_mode) & 0o077:
+                raise RecoveryError("SCAR root-key permissions must be 0600.")
+            raw = os.read(fd, 33)
+        finally:
+            os.close(fd)
+        if len(raw) != 32:
+            raise RecoveryError("SCAR root key has an invalid length.")
+        return raw
+
+    def _load_or_create(self) -> bytes:
+        try:
+            return self._read_secret()
+        except FileNotFoundError:
+            pass
+        secret = secrets.token_bytes(32)
+        fd, temporary_name = tempfile.mkstemp(prefix=".scar-root.", dir=self.path.parent)
+        temporary = Path(temporary_name)
+        try:
+            os.fchmod(fd, 0o600)
+            view = memoryview(secret)
+            while view:
+                written = os.write(fd, view)
+                if written <= 0:
+                    raise OSError("SCAR root-key write made no forward progress")
+                view = view[written:]
+            os.fsync(fd)
+            os.close(fd)
+            fd = -1
+            try:
+                os.link(temporary, self.path)
+            except FileExistsError:
+                pass
+            _fsync_directory(self.path.parent)
+        finally:
+            if fd >= 0:
+                os.close(fd)
+            try:
+                temporary.unlink()
+            except OSError:
+                pass
+        return self._read_secret()
+
+    @property
+    def root_of_trust(self) -> RootOfTrust:
+        """Return the stable RootOfTrust bound to this persisted secret."""
+        return self._root
+
+    @property
+    def identity_id(self) -> str:
+        """Return the stable public identity derived from the persisted root."""
+        return self._root.identity.identity_id
+
+
+def open_persistent_scar(
+    *,
+    identity_id: str,
+    storage_path: str | os.PathLike[str],
+    root_key_path: str | os.PathLike[str],
+) -> PersistentSCARLedger:
+    """Open a persistent SCAR ledger using its stable local root key.
+
+    Use this factory for new journals and restarts. Supply the original
+    root_key_path for existing journals; a newly generated key will correctly
+    reject events signed by an unknown prior key.
+    """
+    root_store = SCARRootKeyStore(root_key_path)
+    return PersistentSCARLedger(
+        identity_id=identity_id,
+        root_of_trust=root_store.root_of_trust,
+        storage_path=storage_path,
+    )
 
 
 class RecoveryKeyStore:
