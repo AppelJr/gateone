@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from contextlib import closing
 
 import pytest
 
@@ -73,11 +74,12 @@ def test_usage_ledger_is_append_only_and_detects_tampering(tmp_path):
     path = tmp_path / "usage.sqlite3"
     meter = SQLiteUsageMeter(path)
     _record(meter)
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection:
         with pytest.raises(sqlite3.IntegrityError, match="append-only"):
             connection.execute("UPDATE usage_events SET gross_amount='999.00'")
         connection.execute("DROP TRIGGER usage_events_no_update")
         connection.execute("UPDATE usage_events SET gross_amount='999.00'")
+        connection.commit()
     assert meter.verify_chain() is False
 
 
