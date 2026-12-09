@@ -205,7 +205,7 @@ class SCARRecoveryAuthority:
         source_digest = _digest(source_bytes)
         source_root = _merkle_root(source_events)
         recovery_event = self._find_prior_recovery(
-            source_events, source_digest=source_digest
+            source_bytes, source_events
         )
 
         if recovery_event is None:
@@ -267,17 +267,28 @@ class SCARRecoveryAuthority:
         return receipt
 
     def _find_prior_recovery(
-        self, events: tuple[SCAREvent, ...], *, source_digest: str
+        self, source_bytes: bytes, events: tuple[SCAREvent, ...]
     ) -> SCAREvent | None:
-        for event in events:
-            metadata = event.metadata
-            if (
-                event.event_type == RECOVERY_EVENT_TYPE
-                and isinstance(metadata, Mapping)
-                and metadata.get("source_journal_digest") == source_digest
-                and metadata.get("recovery_key_id") == self._keys.key_id
-            ):
-                return event
+        if not events:
+            return None
+        event = events[-1]
+        metadata = event.metadata
+        if (
+            event.event_type != RECOVERY_EVENT_TYPE
+            or not isinstance(metadata, Mapping)
+            or metadata.get("recovery_key_id") != self._keys.key_id
+        ):
+            return None
+        # Reconstruct the exact journal prefix that existed before this event.
+        # Reuse it only when the recorded source digest matches that prefix.
+        prefix = b"".join(
+            canonical_bytes(item.to_dict()) + b"\\n" for item in events[:-1]
+        )
+        if (
+            metadata.get("source_journal_digest") == _digest(prefix)
+            and source_bytes == prefix + canonical_bytes(event.to_dict()) + b"\\n"
+        ):
+            return event
         return None
 
 
