@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import sqlite3
+from contextlib import closing
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN
@@ -97,7 +98,7 @@ class SQLiteUsageMeter:
         if str(database_path) == ":memory:":
             raise ValueError("usage metering requires a durable filesystem database")
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection:
             connection.execute("PRAGMA journal_mode=WAL")
             connection.execute("PRAGMA synchronous=FULL")
             connection.execute(
@@ -183,8 +184,8 @@ class SQLiteUsageMeter:
                 raise ValueError(f"{name} must be a non-negative integer")
         in_rate = _rate(input_rate_per_million, "input_rate_per_million")
         out_rate = _rate(output_rate_per_million, "output_rate_per_million")
-        if not isinstance(currency, str) or len(currency) != 3 or not currency.isalpha():
-            raise ValueError("currency must be a three-letter ISO currency code")
+        if not isinstance(currency, str) or len(currency) != 3 or not currency.isascii() or not currency.isalpha():
+            raise ValueError("currency must be a three-letter ASCII ISO currency code")
         currency = currency.upper()
         if isinstance(partner_share_bps, bool) or not isinstance(partner_share_bps, int) or not 0 <= partner_share_bps <= 10000:
             raise ValueError("partner_share_bps must be an integer from 0 through 10000")
