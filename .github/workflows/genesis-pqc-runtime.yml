@@ -59,4 +59,4 @@ jobs:
           PY
 
       - name: Run Genesis-to-GateOne PQC integration tests
-        run: pytest -q tests/test_genesis_runtime.py tests/test_genesis_submodule_contract.py
+        run: pytest -q tests/test_genesis_runtime.py tests/test_genesis_submodule_contract.py tests/test_authorization_receipt.py
