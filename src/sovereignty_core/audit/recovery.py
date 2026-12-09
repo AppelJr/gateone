@@ -282,11 +282,11 @@ class SCARRecoveryAuthority:
         # Reconstruct the exact journal prefix that existed before this event.
         # Reuse it only when the recorded source digest matches that prefix.
         prefix = b"".join(
-            canonical_bytes(item.to_dict()) + b"\\n" for item in events[:-1]
+            canonical_bytes(item.to_dict()) + b"\n" for item in events[:-1]
         )
         if (
             metadata.get("source_journal_digest") == _digest(prefix)
-            and source_bytes == prefix + canonical_bytes(event.to_dict()) + b"\\n"
+            and source_bytes == prefix + canonical_bytes(event.to_dict()) + b"\n"
         ):
             return event
         return None
