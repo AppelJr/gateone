@@ -1,13 +1,6 @@
 {
   "components": [
     {
-      "ecosystem": "pip",
-      "name": "blake3",
-      "scope": "runtime",
-      "source": "pyproject.toml",
-      "version": "1.0.8"
-    },
-    {
       "ecosystem": "npm",
       "integrity": "sha512-DgZS62aPLXKlnxILS/AYCoRvHaZeXceIzlXPkkGGzJWSow1aEk0lbTlxUSlyjC8jcaKxAdOnTDz+o1JFSBsyjw==",
       "lock_version": "9.39.5",
@@ -15,6 +8,13 @@
       "scope": "development",
       "source": "package-lock.json",
       "version": "9.39.5"
+    },
+    {
+      "ecosystem": "pip",
+      "name": "blake3",
+      "scope": "runtime",
+      "source": "pyproject.toml",
+      "version": "1.0.8"
     },
     {
       "ecosystem": "pip",
