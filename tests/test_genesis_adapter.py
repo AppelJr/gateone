@@ -41,8 +41,16 @@ def _unsigned_body(body):
     }
 
 
+GENESIS_SCHEMA_VERSION = "sovereignty.genesis.task-envelope.v2"
+
+
+def _unsigned_body(body):
+    return {key: value for key, value in body.items() if key not in {"digest", "signature_b64"}}
+
+
 def make_envelope(now: datetime) -> dict:
     body = {
+        "schema_version": GENESIS_SCHEMA_VERSION,
         "schema_version": GENESIS_SCHEMA_VERSION,
         "envelope_id": "env-001",
         "ts": now.isoformat(),
@@ -275,3 +283,22 @@ def test_all_trust_callbacks_are_mandatory():
         kwargs.pop(missing)
         with pytest.raises(TypeError, match=missing):
             authorize_genesis_envelope(FakeAuthority(), envelope, make_request(), **kwargs)
+
+
+def test_signature_field_is_excluded_from_v2_digest():
+    envelope = make_envelope(datetime.now(timezone.utc))
+    digest = envelope["digest"]
+    envelope["signature_b64"] = "different-signature"
+    recalculated = hashlib.sha256(
+        json.dumps(_unsigned_body(envelope), sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+    ).hexdigest()
+    assert recalculated == digest
+
+
+def test_unsupported_genesis_schema_version_is_denied():
+    envelope = make_envelope(datetime.now(timezone.utc))
+    envelope["schema_version"] = "sovereignty.genesis.task-envelope.v1"
+    result, evidence = run(envelope)
+    assert result.accepted is False
+    assert result.reason == "UNSUPPORTED_GENESIS_SCHEMA_VERSION"
+    assert evidence
