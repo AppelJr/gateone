@@ -1,0 +1,31 @@
+[submodule "third_party/pqc/mlkem-native"]
+	path = third_party/pqc/mlkem-native
+	url = https://github.com/AppelJr/mlkem-native.git
+
+[submodule "third_party/pqc/mldsa-native"]
+	path = third_party/pqc/mldsa-native
+	url = https://github.com/Sovereignty-0ne/mldsa-native.git
+
+[submodule "third_party/hash/blake3-qresist"]
+	path = third_party/hash/blake3-qresist
+	url = https://github.com/Sovereignty-0ne/BLAKE3-QResist.git
+
+[submodule "third_party/research/mlkem-libjade"]
+	path = third_party/research/mlkem-libjade
+	url = https://github.com/Sovereignty-0ne/mlkem-libjade.git
+
+[submodule "third_party/governance/pqcp-tsc"]
+	path = third_party/governance/pqcp-tsc
+	url = https://github.com/Sovereignty-0ne/tsc.git
+
+[submodule "third_party/research/slhdsa-c"]
+	path = third_party/research/slhdsa-c
+	url = https://github.com/Sovereignty-0ne/slhdsa-c.git
+
+[submodule "third_party/support/swift-crypto"]
+	path = third_party/support/swift-crypto
+	url = https://github.com/Sovereignty-0ne/swift-crypto.git
+
+[submodule "third_party/provenance/genesis"]
+	path = third_party/provenance/genesis
+	url = https://github.com/Sovereignty-0ne/Genesis.git
