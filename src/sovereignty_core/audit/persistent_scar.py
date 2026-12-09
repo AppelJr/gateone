@@ -107,6 +107,8 @@ class PersistentSCARLedger(SCARLedger):
                 raise SCARLedgerError("SCAR journal integrity verification failed.")
             try:
                 raw = self._storage_path.read_bytes()
+            except FileNotFoundError:
+                raw = b""
             except OSError as exc:
                 raise SCARLedgerError(f"SCAR journal cannot be read: {exc}") from exc
             return raw, tuple(self._events)
