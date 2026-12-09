@@ -27,8 +27,14 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      - name: Checkout pinned Genesis v2 source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
-          submodules: recursive
+          repository: Sovereignty-0ne/Genesis
+          ref: 92e2bbc585b4b9122359a6a8af80595ef80c31d6
+          path: third_party/provenance/genesis
+          persist-credentials: false
 
       - name: Assert ARM64 runner
         shell: bash
