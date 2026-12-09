@@ -28,11 +28,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
-      - name: Checkout pinned Genesis v2 source
+      - name: Checkout pinned Genesis v3 source
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
         with:
           repository: Sovereignty-0ne/Genesis
-          ref: 92e2bbc585b4b9122359a6a8af80595ef80c31d6
+          ref: 2d5bffde019eb95ebbf141bfb20e657251f72004
           path: third_party/provenance/genesis
           persist-credentials: false
 
@@ -52,7 +52,7 @@ jobs:
       - name: Install project test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -c constraints/py312.txt -e ".[dev]"
+          pip install -c constraints/py312.txt -e ".[dev,pqc]"
 
       - name: Run test suite
         run: pytest --tb=short -q
