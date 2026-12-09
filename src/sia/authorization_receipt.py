@@ -121,13 +121,14 @@ def issue_gate_authorization_receipt(
     signature = signer(bytes.fromhex(digest))
     if not isinstance(signature, bytes) or not signature:
         raise AuthorizationReceiptError("ML-DSA-87 signer returned no signature bytes")
-    return GateAuthorizationReceipt(
+    receipt_fields = {
         **unsigned,
-        audiences=tuple(unsigned["audiences"]),
-        scopes=tuple(unsigned["scopes"]),
-        digest=digest,
-        signature_b64=base64.b64encode(signature).decode("ascii"),
-    )
+        "audiences": tuple(unsigned["audiences"]),
+        "scopes": tuple(unsigned["scopes"]),
+        "digest": digest,
+        "signature_b64": base64.b64encode(signature).decode("ascii"),
+    }
+    return GateAuthorizationReceipt(**receipt_fields)
 
 
 def verify_gate_authorization_receipt(
