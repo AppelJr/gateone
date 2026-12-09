@@ -72,7 +72,7 @@ def issue_gate_authorization_receipt(
     actor_id: str,
     scopes: tuple[str, ...] | list[str],
     signer: Signer | None,
-    audiences: tuple[str, ...] = ("sovereignty-ai-gate", "devassist420"),
+    audiences: tuple[str, ...] = ("sovereignty-ai-gate", "devassist420", "sovereignty-ai-studio", "git-sovereign"),
     lifetime_seconds: int = 120,
     now: datetime | None = None,
     authorization_id: str | None = None,
