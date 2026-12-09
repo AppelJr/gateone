@@ -38,7 +38,7 @@ def test_separate_instances_serialize_appends_without_lost_events(tmp_path):
     one.append_event("FIRST", actor=SCARActor.HUMAN)
     two.append_event("SECOND", actor=SCARActor.DEVICE)
 
-    assert len(one.events) == 1  # instance snapshots are intentionally explicit
+    assert len(one.events) == 2  # reads refresh from the shared durable journal
     two.reload()
     assert [event.event_type for event in two.events] == ["FIRST", "SECOND"]
     assert two.verify_integrity() is True
