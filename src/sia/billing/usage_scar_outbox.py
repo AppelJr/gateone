@@ -8,12 +8,13 @@ crashes: the usage hash is the SCAR deduplication key.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Mapping
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from sovereignty_core.audit.scar import SCARActor, SCARLedgerError
+from sovereignty_core.audit.scar import SCARActor
 
 
 class UsageOutboxError(RuntimeError):
@@ -65,7 +66,7 @@ class UsageSCAROutbox:
     def _already_recorded(self, event_hash: str) -> bool:
         for event in self._ledger.events:
             metadata = getattr(event, "metadata", {})
-            if isinstance(metadata, dict) and metadata.get("usage_event_hash") == event_hash:
+            if isinstance(metadata, Mapping) and metadata.get("usage_event_hash") == event_hash:
                 return True
         return False
 
