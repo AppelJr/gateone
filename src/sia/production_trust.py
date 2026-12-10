@@ -103,9 +103,10 @@ class ProductionTrustStore:
         if not actor.strip():
             raise ValueError("actor is required")
         raw = base64.b64decode(public_key_b64, validate=True)
-        if len(raw) != 32:
-            raise ValueError("Ed25519 public key must be 32 bytes")
-        Ed25519PublicKey.from_public_bytes(raw)
+        # Genesis v3 actor signatures use ML-DSA-87, not Ed25519.
+        # FIPS 204 ML-DSA-87 public keys are exactly 2592 bytes.
+        if len(raw) != 2592:
+            raise ValueError("ML-DSA-87 public key must be 2592 bytes")
         with self._connection() as db:
             db.execute(
                 """INSERT INTO actor_keys_v3(actor, public_key_b64, enabled) VALUES(?,?,1)
