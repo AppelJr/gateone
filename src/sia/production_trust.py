@@ -107,7 +107,7 @@ class ProductionTrustStore:
         if len(raw) != 32:
             raise ValueError("Ed25519 public key must be 32 bytes")
         Ed25519PublicKey.from_public_bytes(raw)
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute(
                 """INSERT INTO actor_keys(actor, public_key_b64, enabled) VALUES(?,?,1)
                    ON CONFLICT(actor) DO UPDATE SET public_key_b64=excluded.public_key_b64,
@@ -116,18 +116,18 @@ class ProductionTrustStore:
             )
 
     def disable_actor(self, actor: str) -> None:
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute("UPDATE actor_keys SET enabled=0 WHERE actor=?", (actor,))
 
     def provision_parent(self, parent_hash: str) -> None:
         self._require_digest(parent_hash, "parent_hash")
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute("INSERT OR IGNORE INTO genesis_parents(parent_hash) VALUES(?)", (parent_hash,))
 
     def set_policy_epoch(self, epoch: int) -> None:
         if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:
             raise ValueError("policy epoch must be a non-negative integer")
-        with self._connect() as db:
+        with self._connection() as db:
             row = db.execute("SELECT epoch FROM policy_epoch WHERE singleton=1").fetchone()
             if row is None or epoch < row["epoch"]:
                 raise ValueError("policy epoch cannot move backwards")
@@ -139,7 +139,7 @@ class ProductionTrustStore:
         if not all(isinstance(v, str) and v.strip() for v in (approval_id, actor, target, intent)):
             raise ValueError("approval binding fields are required")
         self._require_digest(digest, "approval digest")
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute(
                 """INSERT INTO approvals(approval_id,actor,target,intent,digest,enabled)
                    VALUES(?,?,?,?,?,1)""",
@@ -158,7 +158,7 @@ class ProductionTrustStore:
     # Callback contracts consumed by authorize_genesis_envelope.
     def verify_signature(self, actor: str, digest_bytes: bytes, signature_b64: str) -> bool:
         try:
-            with self._connect() as db:
+            with self._connection() as db:
                 row = db.execute(
                     "SELECT public_key_b64 FROM actor_keys WHERE actor=? AND enabled=1",
                     (actor,),
@@ -177,7 +177,7 @@ class ProductionTrustStore:
     def verify_parent(self, parent_hash: str) -> bool:
         try:
             self._require_digest(parent_hash, "parent_hash")
-            with self._connect() as db:
+            with self._connection() as db:
                 return db.execute(
                     "SELECT 1 FROM genesis_parents WHERE parent_hash=?", (parent_hash,)
                 ).fetchone() is not None
@@ -188,7 +188,7 @@ class ProductionTrustStore:
         if isinstance(epoch, bool) or not isinstance(epoch, int):
             return False
         try:
-            with self._connect() as db:
+            with self._connection() as db:
                 row = db.execute(
                     "SELECT epoch FROM policy_epoch WHERE singleton=1"
                 ).fetchone()
@@ -200,7 +200,7 @@ class ProductionTrustStore:
         self, approval_id: str, actor: str, target: str, intent: str, digest: str
     ) -> bool:
         try:
-            with self._connect() as db:
+            with self._connection() as db:
                 row = db.execute(
                     """SELECT 1 FROM approvals WHERE approval_id=? AND actor=?
                        AND target=? AND intent=? AND digest=? AND enabled=1""",
@@ -215,7 +215,7 @@ class ProductionTrustStore:
             return False
         try:
             self._require_digest(digest, "envelope digest")
-            with self._connect() as db:
+            with self._connection() as db:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute(
                     """INSERT INTO consumed_envelopes(envelope_id,digest,consumed_at)
@@ -242,7 +242,7 @@ class ProductionTrustStore:
         }
         payload = _canonical(safe).decode("utf-8")
         created = datetime.now(timezone.utc).isoformat()
-        with self._lock, self._connect() as db:
+        with self._lock, self._connection() as db:
             db.execute("BEGIN IMMEDIATE")
             previous = db.execute(
                 "SELECT event_hash FROM denial_events ORDER BY sequence DESC LIMIT 1"
@@ -262,7 +262,7 @@ class ProductionTrustStore:
 
     def verify_denial_chain(self) -> bool:
         try:
-            with self._connect() as db:
+            with self._connection() as db:
                 rows = db.execute(
                     "SELECT created_at,payload_json,previous_hash,event_hash "
                     "FROM denial_events ORDER BY sequence"

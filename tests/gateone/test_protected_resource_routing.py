@@ -1,4 +1,5 @@
 """Mandatory protected-resource routing and SCAR conformance tests."""
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 from gateone.evidence.scar import SCARGateOneEvidenceRecorder
@@ -192,7 +193,7 @@ def test_protected_resource_registry_detects_tampering(tmp_path):
         envelope,
         resource=replace(envelope.resource, compartment="public"),
     )
-    with registry._connect() as connection:
+    with closing(registry._connect()) as connection, connection:
         connection.execute(
             "UPDATE protected_resources SET record = ? WHERE resource_id = ?",
             (tampered.to_record(), "memory:tamper"),
