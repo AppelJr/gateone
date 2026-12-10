@@ -103,8 +103,9 @@ class ProductionTrustStore:
         if not actor.strip():
             raise ValueError("actor is required")
         raw = base64.b64decode(public_key_b64, validate=True)
-        if len(raw) != 2592:
-            raise ValueError("ML-DSA-87 public key must be 2592 bytes")
+        if len(raw) != 32:
+            raise ValueError("Ed25519 public key must be 32 bytes")
+        Ed25519PublicKey.from_public_bytes(raw)
         with self._connection() as db:
             db.execute(
                 """INSERT INTO actor_keys_v3(actor, public_key_b64, enabled) VALUES(?,?,1)
@@ -115,12 +116,12 @@ class ProductionTrustStore:
 
     def disable_actor(self, actor: str) -> None:
         with self._connection() as db:
-            db.execute("UPDATE actor_keys_v3 SET enabled=0 WHERE actor=?", (actor,))
+            db.execute("UPDATE actor_keys SET enabled=0 WHERE actor=?", (actor,))
 
     def provision_parent(self, parent_hash: str) -> None:
         self._require_digest(parent_hash, "parent_hash")
         with self._connection() as db:
-            db.execute("INSERT OR IGNORE INTO genesis_parents_v3(parent_hash) VALUES(?)", (parent_hash,))
+            db.execute("INSERT OR IGNORE INTO genesis_parents(parent_hash) VALUES(?)", (parent_hash,))
 
     def set_policy_epoch(self, epoch: int) -> None:
         if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:

@@ -28,14 +28,6 @@ jobs:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
-      - name: Checkout pinned Genesis v3 source
-        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-        with:
-          repository: Sovereignty-0ne/Genesis
-          ref: ad0048c16e931eb47a4cca17f20b833dee535cc7
-          path: third_party/provenance/genesis
-          persist-credentials: false
-
       - name: Assert ARM64 runner
         shell: bash
         run: |
