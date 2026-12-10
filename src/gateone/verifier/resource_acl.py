@@ -6,6 +6,8 @@ before the ACL evaluates exact resource and compartment bindings.
 """
 from __future__ import annotations
 
+from contextlib import closing
+
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from enum import StrEnum
@@ -142,7 +144,7 @@ class SQLiteOwnerGrantRegistry:
         self.path = Path(path).expanduser().resolve()
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.path.parent, 0o700)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS resource_grants ("
                 "grant_id TEXT PRIMARY KEY, record TEXT NOT NULL)"
@@ -156,7 +158,7 @@ class SQLiteOwnerGrantRegistry:
         return connection
 
     def put(self, signed_grant: SignedResourceGrant) -> None:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             try:
                 connection.execute(
                     "INSERT INTO resource_grants(grant_id, record) VALUES (?, ?)",
@@ -167,7 +169,7 @@ class SQLiteOwnerGrantRegistry:
         os.chmod(self.path, 0o600)
 
     def get(self, grant_id: str) -> SignedResourceGrant:
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = connection.execute(
                 "SELECT record FROM resource_grants WHERE grant_id = ?", (grant_id,)
             ).fetchone()
@@ -355,7 +357,7 @@ class ProtectedResourceRegistry:
         self._root = root
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         os.chmod(self.path.parent, 0o700)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             connection.execute(
                 "CREATE TABLE IF NOT EXISTS protected_resources ("
                 "resource_id TEXT PRIMARY KEY, record TEXT NOT NULL)"
@@ -374,7 +376,7 @@ class ProtectedResourceRegistry:
         if signed.signer != self._root.identity.identity_id:
             raise GrantIntegrityError("Protected-resource signer identity mismatch.")
         envelope = SignedProtectedResource(resource, signed)
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             try:
                 connection.execute(
                     "INSERT INTO protected_resources(resource_id, record) VALUES (?, ?)",
@@ -388,7 +390,7 @@ class ProtectedResourceRegistry:
     def resolve(self, resource_id: str) -> ProtectedResource:
         if not isinstance(resource_id, str) or not resource_id.strip():
             raise GrantIntegrityError("A canonical resource identifier is required.")
-        with self._connect() as connection:
+        with closing(self._connect()) as connection, connection:
             row = connection.execute(
                 "SELECT record FROM protected_resources WHERE resource_id = ?",
                 (resource_id,),
