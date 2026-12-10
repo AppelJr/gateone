@@ -99,6 +99,20 @@ class PersistentSCARLedger(SCARLedger):
         with self._locked():
             self._reload_unlocked()
 
+    def verified_snapshot(self) -> tuple[bytes, tuple[SCAREvent, ...]]:
+        """Return journal bytes and events from one locked, verified snapshot."""
+        with self._locked():
+            self._reload_unlocked()
+            if not super().verify_integrity():
+                raise SCARLedgerError("SCAR journal integrity verification failed.")
+            try:
+                raw = self._storage_path.read_bytes()
+            except FileNotFoundError:
+                raw = b""
+            except OSError as exc:
+                raise SCARLedgerError(f"SCAR journal cannot be read: {exc}") from exc
+            return raw, tuple(self._events)
+
     def _reload_unlocked(self) -> None:
         try:
             raw = self._storage_path.read_bytes()
