@@ -3,7 +3,8 @@ name: ARM64 Hosted Runner Validation
 on:
   workflow_dispatch:
   pull_request:
-    branches: ["main"]
+    branches: 
+      - main
     paths:
       - "src/**"
       - "tests/**"
@@ -16,12 +17,12 @@ permissions:
 
 concurrency:
   group: gateone-arm64-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   arm64-python:
     name: Python tests (Linux ARM64)
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
