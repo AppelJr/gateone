@@ -56,7 +56,7 @@
   "schema": "Sovereignty-AI-Gate-SBOM-v1",
   "verification": {
     "constraints/py312.txt.sha256": "592193e6fce9560b3d4ccee3ed40ad48391227eb7d6f757d220335f35e9cec27",
-    "package-lock.json.sha256": "8065d9ec4fa4d4e375ea5188c8dbc373ea84de8a95dc875d63584baf83e17389",
+    "package-lock.json.sha256": "3476a90dcf3b1b789fa75da16b720c5695fd83e4429ad775725f191effb1a00d",
     "package.json.sha256": "22481ca10fff2af29734af175fd1f913f9db7211b7c6143fc8b1df6ddc050d90",
     "pyproject.toml.sha256": "1d02f31f251c6a3a5b7b5b07c99b87022ccdaf88d0958396ca98af5da00791aa"
   }
