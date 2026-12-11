@@ -11,4 +11,4 @@ coverage==7.17.2
 iniconfig==2.3.1
 pluggy==1.7.0
 pycparser==3.12
-liboqs-python==0.15.0
+liboqs-python==0.16.0.2
