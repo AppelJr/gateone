@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import base64
 from contextlib import contextmanager
-import hashlib
+from blake3 import blake3
 import json
 import sqlite3
 import threading
@@ -21,16 +21,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+from gateone.verifier.pqc import MLDSA87Verifier
 
 
 def _canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
 
 
-def _sha256(value: bytes) -> str:
-    return hashlib.sha256(value).hexdigest()
+def _blake3_512(value: bytes) -> str:
+    return blake3(value).hexdigest(length=64)
 
 
 class ProductionTrustStore:
@@ -62,32 +61,32 @@ class ProductionTrustStore:
     def _initialize(self) -> None:
         with self._connection() as db:
             db.executescript("""
-                CREATE TABLE IF NOT EXISTS actor_keys(
+                CREATE TABLE IF NOT EXISTS actor_keys_v3(
                     actor TEXT PRIMARY KEY,
                     public_key_b64 TEXT NOT NULL,
                     enabled INTEGER NOT NULL CHECK(enabled IN (0,1))
                 );
-                CREATE TABLE IF NOT EXISTS genesis_parents(
-                    parent_hash TEXT PRIMARY KEY CHECK(length(parent_hash)=64)
+                CREATE TABLE IF NOT EXISTS genesis_parents_v3(
+                    parent_hash TEXT PRIMARY KEY CHECK(length(parent_hash)=128)
                 );
                 CREATE TABLE IF NOT EXISTS policy_epoch(
                     singleton INTEGER PRIMARY KEY CHECK(singleton=1),
                     epoch INTEGER NOT NULL CHECK(epoch>=0)
                 );
-                CREATE TABLE IF NOT EXISTS approvals(
+                CREATE TABLE IF NOT EXISTS approvals_v3(
                     approval_id TEXT PRIMARY KEY,
                     actor TEXT NOT NULL,
                     target TEXT NOT NULL,
                     intent TEXT NOT NULL,
-                    digest TEXT NOT NULL CHECK(length(digest)=64),
+                    digest TEXT NOT NULL CHECK(length(digest)=128),
                     enabled INTEGER NOT NULL CHECK(enabled IN (0,1))
                 );
-                CREATE TABLE IF NOT EXISTS consumed_envelopes(
+                CREATE TABLE IF NOT EXISTS consumed_envelopes_v3(
                     envelope_id TEXT PRIMARY KEY,
-                    digest TEXT NOT NULL CHECK(length(digest)=64),
+                    digest TEXT NOT NULL CHECK(length(digest)=128),
                     consumed_at TEXT NOT NULL
                 );
-                CREATE TABLE IF NOT EXISTS denial_events(
+                CREATE TABLE IF NOT EXISTS denial_events_v3(
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     created_at TEXT NOT NULL,
                     payload_json TEXT NOT NULL,
@@ -104,30 +103,31 @@ class ProductionTrustStore:
         if not actor.strip():
             raise ValueError("actor is required")
         raw = base64.b64decode(public_key_b64, validate=True)
-        if len(raw) != 32:
-            raise ValueError("Ed25519 public key must be 32 bytes")
-        Ed25519PublicKey.from_public_bytes(raw)
-        with self._connect() as db:
+        # Genesis v3 actor signatures use ML-DSA-87, not Ed25519.
+        # FIPS 204 ML-DSA-87 public keys are exactly 2592 bytes.
+        if len(raw) != 2592:
+            raise ValueError("ML-DSA-87 public key must be 2592 bytes")
+        with self._connection() as db:
             db.execute(
-                """INSERT INTO actor_keys(actor, public_key_b64, enabled) VALUES(?,?,1)
+                """INSERT INTO actor_keys_v3(actor, public_key_b64, enabled) VALUES(?,?,1)
                    ON CONFLICT(actor) DO UPDATE SET public_key_b64=excluded.public_key_b64,
                    enabled=1""",
                 (actor, public_key_b64),
             )
 
     def disable_actor(self, actor: str) -> None:
-        with self._connect() as db:
-            db.execute("UPDATE actor_keys SET enabled=0 WHERE actor=?", (actor,))
+        with self._connection() as db:
+            db.execute("UPDATE actor_keys_v3 SET enabled=0 WHERE actor=?", (actor,))
 
     def provision_parent(self, parent_hash: str) -> None:
         self._require_digest(parent_hash, "parent_hash")
-        with self._connect() as db:
-            db.execute("INSERT OR IGNORE INTO genesis_parents(parent_hash) VALUES(?)", (parent_hash,))
+        with self._connection() as db:
+            db.execute("INSERT OR IGNORE INTO genesis_parents_v3(parent_hash) VALUES(?)", (parent_hash,))
 
     def set_policy_epoch(self, epoch: int) -> None:
         if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:
             raise ValueError("policy epoch must be a non-negative integer")
-        with self._connect() as db:
+        with self._connection() as db:
             row = db.execute("SELECT epoch FROM policy_epoch WHERE singleton=1").fetchone()
             if row is None or epoch < row["epoch"]:
                 raise ValueError("policy epoch cannot move backwards")
@@ -139,17 +139,17 @@ class ProductionTrustStore:
         if not all(isinstance(v, str) and v.strip() for v in (approval_id, actor, target, intent)):
             raise ValueError("approval binding fields are required")
         self._require_digest(digest, "approval digest")
-        with self._connect() as db:
+        with self._connection() as db:
             db.execute(
-                """INSERT INTO approvals(approval_id,actor,target,intent,digest,enabled)
+                """INSERT INTO approvals_v3(approval_id,actor,target,intent,digest,enabled)
                    VALUES(?,?,?,?,?,1)""",
                 (approval_id, actor, target, intent, digest),
             )
 
     @staticmethod
     def _require_digest(value: str, label: str) -> None:
-        if not isinstance(value, str) or len(value) != 64:
-            raise ValueError(f"{label} must be a 64-character SHA-256 digest")
+        if not isinstance(value, str) or len(value) != 128:
+            raise ValueError(f"{label} must be a 128-character BLAKE3-512 digest")
         try:
             bytes.fromhex(value)
         except ValueError as exc:
@@ -158,28 +158,28 @@ class ProductionTrustStore:
     # Callback contracts consumed by authorize_genesis_envelope.
     def verify_signature(self, actor: str, digest_bytes: bytes, signature_b64: str) -> bool:
         try:
-            with self._connect() as db:
+            with self._connection() as db:
                 row = db.execute(
-                    "SELECT public_key_b64 FROM actor_keys WHERE actor=? AND enabled=1",
+                    "SELECT public_key_b64 FROM actor_keys_v3 WHERE actor=? AND enabled=1",
                     (actor,),
                 ).fetchone()
-            if row is None:
+            if row is None or len(digest_bytes) != 64:
                 return False
-            key = Ed25519PublicKey.from_public_bytes(
-                base64.b64decode(row["public_key_b64"], validate=True)
+            result = MLDSA87Verifier().verify(
+                payload=digest_bytes,
+                signature_b64=signature_b64,
+                public_key_b64=row["public_key_b64"],
             )
-            signature = base64.b64decode(signature_b64, validate=True)
-            key.verify(signature, digest_bytes)
-            return True
-        except (ValueError, TypeError, InvalidSignature, sqlite3.Error):
+            return result.available is True and result.verified is True
+        except (ValueError, TypeError, sqlite3.Error):
             return False
 
     def verify_parent(self, parent_hash: str) -> bool:
         try:
             self._require_digest(parent_hash, "parent_hash")
-            with self._connect() as db:
+            with self._connection() as db:
                 return db.execute(
-                    "SELECT 1 FROM genesis_parents WHERE parent_hash=?", (parent_hash,)
+                    "SELECT 1 FROM genesis_parents_v3 WHERE parent_hash=?", (parent_hash,)
                 ).fetchone() is not None
         except (ValueError, sqlite3.Error):
             return False
@@ -188,7 +188,7 @@ class ProductionTrustStore:
         if isinstance(epoch, bool) or not isinstance(epoch, int):
             return False
         try:
-            with self._connect() as db:
+            with self._connection() as db:
                 row = db.execute(
                     "SELECT epoch FROM policy_epoch WHERE singleton=1"
                 ).fetchone()
@@ -200,9 +200,9 @@ class ProductionTrustStore:
         self, approval_id: str, actor: str, target: str, intent: str, digest: str
     ) -> bool:
         try:
-            with self._connect() as db:
+            with self._connection() as db:
                 row = db.execute(
-                    """SELECT 1 FROM approvals WHERE approval_id=? AND actor=?
+                    """SELECT 1 FROM approvals_v3 WHERE approval_id=? AND actor=?
                        AND target=? AND intent=? AND digest=? AND enabled=1""",
                     (approval_id, actor, target, intent, digest),
                 ).fetchone()
@@ -215,10 +215,10 @@ class ProductionTrustStore:
             return False
         try:
             self._require_digest(digest, "envelope digest")
-            with self._connect() as db:
+            with self._connection() as db:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute(
-                    """INSERT INTO consumed_envelopes(envelope_id,digest,consumed_at)
+                    """INSERT INTO consumed_envelopes_v3(envelope_id,digest,consumed_at)
                        VALUES(?,?,?)""",
                     (envelope_id, digest, datetime.now(timezone.utc).isoformat()),
                 )
@@ -242,19 +242,19 @@ class ProductionTrustStore:
         }
         payload = _canonical(safe).decode("utf-8")
         created = datetime.now(timezone.utc).isoformat()
-        with self._lock, self._connect() as db:
+        with self._lock, self._connection() as db:
             db.execute("BEGIN IMMEDIATE")
             previous = db.execute(
-                "SELECT event_hash FROM denial_events ORDER BY sequence DESC LIMIT 1"
+                "SELECT event_hash FROM denial_events_v3 ORDER BY sequence DESC LIMIT 1"
             ).fetchone()
-            previous_hash = previous["event_hash"] if previous else "0" * 64
-            event_hash = _sha256(_canonical({
+            previous_hash = previous["event_hash"] if previous else "0" * 128
+            event_hash = _blake3_512(_canonical({
                 "created_at": created,
                 "payload": safe,
                 "previous_hash": previous_hash,
             }))
             db.execute(
-                """INSERT INTO denial_events(created_at,payload_json,previous_hash,event_hash)
+                """INSERT INTO denial_events_v3(created_at,payload_json,previous_hash,event_hash)
                    VALUES(?,?,?,?)""",
                 (created, payload, previous_hash, event_hash),
             )
@@ -262,15 +262,15 @@ class ProductionTrustStore:
 
     def verify_denial_chain(self) -> bool:
         try:
-            with self._connect() as db:
+            with self._connection() as db:
                 rows = db.execute(
                     "SELECT created_at,payload_json,previous_hash,event_hash "
-                    "FROM denial_events ORDER BY sequence"
+                    "FROM denial_events_v3 ORDER BY sequence"
                 ).fetchall()
-            previous = "0" * 64
+            previous = "0" * 128
             for row in rows:
                 payload = json.loads(row["payload_json"])
-                expected = _sha256(_canonical({
+                expected = _blake3_512(_canonical({
                     "created_at": row["created_at"],
                     "payload": payload,
                     "previous_hash": previous,

@@ -1,4 +1,5 @@
 """Conformance tests for owner-rooted resource-compartment ACLs."""
+from contextlib import closing
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -110,7 +111,7 @@ def test_tampered_registry_payload_is_rejected(setup_acl):
     from dataclasses import replace
     tampered = replace(envelope, grant=replace(envelope.grant, resource_id="memory:other"))
     # Simulate storage corruption without using the issuer.
-    with registry._connect() as connection:
+    with closing(registry._connect()) as connection, connection:
         connection.execute("UPDATE resource_grants SET record = ? WHERE grant_id = ?",
                            (tampered.to_record(), "grant-001"))
     assert acl.authorize(request, now=now).reason_code == "GRANT_UNTRUSTED"
