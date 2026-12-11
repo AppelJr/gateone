@@ -35,7 +35,7 @@
       "name": "liboqs-python",
       "scope": "optional",
       "source": "pyproject.toml",
-      "version": "0.15.0"
+      "version": "0.16.0.2"
     },
     {
       "ecosystem": "pip",
@@ -55,9 +55,9 @@
   "repository": "AppelJr/gateone",
   "schema": "Sovereignty-AI-Gate-SBOM-v1",
   "verification": {
-    "constraints/py312.txt.sha256": "18ec4d3907958f3bdee77d45da79c5106c57812c7ac6467bd5576903cbcd63eb",
+    "constraints/py312.txt.sha256": "592193e6fce9560b3d4ccee3ed40ad48391227eb7d6f757d220335f35e9cec27",
     "package-lock.json.sha256": "97d24616b14869b1a0e311c688a5b9766a4714abdee3fb6386c00c6db9efeeef",
     "package.json.sha256": "22481ca10fff2af29734af175fd1f913f9db7211b7c6143fc8b1df6ddc050d90",
-    "pyproject.toml.sha256": "46b9a96b00070d29114f0b29cad3d701184334888cc6626d32d2d70dc9fafc6b"
+    "pyproject.toml.sha256": "1d02f31f251c6a3a5b7b5b07c99b87022ccdaf88d0958396ca98af5da00791aa"
   }
 }
