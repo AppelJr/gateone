@@ -15,7 +15,7 @@ echo "    Root: ${ROOT}"
 echo ""
 echo "==> Setting up Python environment"
 python3 -m venv "${ROOT}/.venv"
-# shellcheck source=/dev/null
+# shellcheck source=../.venv/bin/activate
 source "${ROOT}/.venv/bin/activate"
 pip install --upgrade pip
 pip install -c "${ROOT}/constraints/py312.txt" -e "${ROOT}[dev]"
