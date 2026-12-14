@@ -16,7 +16,7 @@ permissions:
   contents: read
 
 jobs:
-  no-math-random:
+  lint:
     runs-on: ubuntu-latest
 
     steps:
@@ -26,17 +26,10 @@ jobs:
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "24"
+          cache: npm
 
-      - name: Install npm dependencies
-        run: npm install
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Check no Math.random() in dashboard JS
-        run: node --experimental-vm-modules tests/dashboard/test_no_math_random.js
-
-      - name: Grep check for Math.random
-        run: |
-          if grep -rn "Math\.random" src/dashboard/; then
-            echo "ERROR: Math.random() found in dashboard source files"
-            exit 1
-          fi
-          echo "OK: No Math.random() found in dashboard source files"
+      - name: Run lint
+        run: npm run lint

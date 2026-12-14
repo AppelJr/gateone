@@ -117,12 +117,12 @@ class ProductionTrustStore:
 
     def disable_actor(self, actor: str) -> None:
         with self._connection() as db:
-            db.execute("UPDATE actor_keys SET enabled=0 WHERE actor=?", (actor,))
+            db.execute("UPDATE actor_keys_v3 SET enabled=0 WHERE actor=?", (actor,))
 
     def provision_parent(self, parent_hash: str) -> None:
         self._require_digest(parent_hash, "parent_hash")
         with self._connection() as db:
-            db.execute("INSERT OR IGNORE INTO genesis_parents(parent_hash) VALUES(?)", (parent_hash,))
+            db.execute("INSERT OR IGNORE INTO genesis_parents_v3(parent_hash) VALUES(?)", (parent_hash,))
 
     def set_policy_epoch(self, epoch: int) -> None:
         if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:
