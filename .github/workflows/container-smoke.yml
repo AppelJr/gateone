@@ -40,13 +40,42 @@ jobs:
       - name: Build local image (no registry push)
         run: docker build --pull=false -f deploy/docker/Dockerfile -t sovereignty-ai-gate:ci .
 
+      - name: Validate release script syntax
+        run: bash -n scripts/build_release.sh
+
       - name: Run loopback-only container smoke test
         shell: bash
         run: |
           set -Eeuo pipefail
           cleanup() {
-            docker logs gateone-smoke 2>/dev/null || true
-            docker rm -f gateone-smoke >/dev/null 2>&1 || true
+            local original_status=$?
+            local container_names
+            trap - EXIT
+            if container_names="$(docker ps -a --format '{{.Names}}')"; then
+              if grep -Fxq 'gateone-smoke' <<< "$container_names"; then
+                printf '%s\n' '==> Capturing gateone-smoke logs before container cleanup'
+                if docker logs gateone-smoke; then
+                  :
+                else
+                  cleanup_status=$?
+                  printf 'FAIL_RECOVERABLE: docker logs exited %s\n' "$cleanup_status" >&2
+                  if [ "$original_status" -eq 0 ]; then original_status=1; fi
+                fi
+                if docker rm -f gateone-smoke; then
+                  printf '%s\n' 'PASS: ephemeral smoke container removed after log capture'
+                else
+                  cleanup_status=$?
+                  printf 'FAIL_RECOVERABLE: docker rm exited %s\n' "$cleanup_status" >&2
+                  if [ "$original_status" -eq 0 ]; then original_status=1; fi
+                fi
+              else
+                printf '%s\n' 'INFO: gateone-smoke container was not created; no cleanup required'
+              fi
+            else
+              printf '%s\n' 'FAIL_RECOVERABLE: docker container inventory failed during cleanup' >&2
+              if [ "$original_status" -eq 0 ]; then original_status=1; fi
+            fi
+            exit "$original_status"
           }
           trap cleanup EXIT
           docker run -d --name gateone-smoke \

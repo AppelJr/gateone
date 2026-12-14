@@ -52,7 +52,7 @@
       "version": "7.1.0"
     }
   ],
-  "repository": "AppelJr/gateone",
+  "repository": "Sovereignty-0ne/gateone",
   "schema": "Sovereignty-AI-Gate-SBOM-v1",
   "verification": {
     "constraints/py312.txt.sha256": "592193e6fce9560b3d4ccee3ed40ad48391227eb7d6f757d220335f35e9cec27",

@@ -10,7 +10,7 @@ echo "==> Running conformance tests"
 cd "${ROOT}"
 
 if [ -f ".venv/bin/activate" ]; then
-  # shellcheck source=/dev/null
+  # shellcheck source=../.venv/bin/activate
   source .venv/bin/activate
 fi
 

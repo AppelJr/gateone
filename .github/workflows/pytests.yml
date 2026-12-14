@@ -72,5 +72,9 @@ jobs:
       - name: Validate SBOM is current
         run: python scripts/generate_sbom.py --check docs/compliance/fedramp_phase4/sbom.json
 
+      - name: Emit expected SBOM for recovery when stale
+        if: failure()
+        run: python scripts/generate_sbom.py
+
       - name: Validate cloud and CI security config
         run: python scripts/validate_cloud_config.py
