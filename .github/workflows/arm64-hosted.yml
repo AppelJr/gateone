@@ -3,7 +3,7 @@ name: ARM64 Hosted Runner Validation
 on:
   workflow_dispatch:
   pull_request:
-    branches: 
+    branches:
       - main
     paths:
       - "src/**"
@@ -22,12 +22,24 @@ concurrency:
 jobs:
   arm64-python:
     name: Python tests (Linux ARM64)
-    runs-on: ubuntu-latest
+    # GitHub-hosted ARM64 runner. ubuntu-latest is x86_64 and fails the
+    # architecture assertion below.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
 
     steps:
       - name: Checkout
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+
+      # Match the Python Tests workflow: this suite includes cross-repository
+      # Genesis v3 contract tests and requires this exact pinned source tree.
+      - name: Checkout pinned Genesis v3 source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: Sovereignty-0ne/Genesis
+          ref: ad0048c16e931eb47a4cca17f20b833dee535cc7
+          path: third_party/provenance/genesis
+          persist-credentials: false
 
       - name: Assert ARM64 runner
         shell: bash
