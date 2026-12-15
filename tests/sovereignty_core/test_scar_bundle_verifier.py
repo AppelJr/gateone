@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import base64
 
 import pytest
 
 from sovereignty_core.audit.scar import SCARActor, SCARLedger
+from sovereignty_core.audit.scar_pqc import attach_mldsa87_attestation, scar_pqc_signing_document
 from sovereignty_core.audit.scar_verify import (
     BundleVerificationError,
     strict_json_loads,
@@ -91,3 +93,57 @@ def test_strict_json_rejects_duplicate_keys():
 def test_strict_json_rejects_nan():
     with pytest.raises(BundleVerificationError, match="non-finite"):
         strict_json_loads('{"value":NaN}')
+
+
+def test_real_mldsa87_and_ed25519_dual_signature_bundle():
+    oqs = pytest.importorskip("oqs")
+    root, ledger = _ledger()
+    bundle = ledger.export_audit_bundle()
+    signer = oqs.Signature("ML-DSA-87")
+    try:
+        public_key = signer.generate_keypair()
+        message = __import__("sia.utils.canonical", fromlist=["canonical_bytes"]).canonical_bytes(
+            scar_pqc_signing_document(bundle)
+        )
+        signature = signer.sign(message)
+    finally:
+        signer.free()
+
+    signed_bundle = attach_mldsa87_attestation(
+        bundle,
+        public_key=public_key,
+        sign=lambda _message: signature,
+    )
+    result = verify_scar_bundle(
+        signed_bundle,
+        trusted_public_key_hex=root.identity.public_key,
+        expected_identity_id="human-test",
+        trusted_pqc_public_key_b64=base64.b64encode(public_key).decode("ascii"),
+    )
+    assert result.signature_algorithm == "Ed25519 + ML-DSA-87"
+    assert result.pqc_status == "PASS"
+    assert result.overall_status == "PASS"
+
+
+def test_mldsa87_bundle_rejects_untrusted_key_identifier():
+    oqs = pytest.importorskip("oqs")
+    root, ledger = _ledger()
+    bundle = ledger.export_audit_bundle()
+    signer = oqs.Signature("ML-DSA-87")
+    try:
+        public_key = signer.generate_keypair()
+        message = __import__("sia.utils.canonical", fromlist=["canonical_bytes"]).canonical_bytes(
+            scar_pqc_signing_document(bundle)
+        )
+        signature = signer.sign(message)
+    finally:
+        signer.free()
+    signed_bundle = attach_mldsa87_attestation(bundle, public_key=public_key, sign=lambda _message: signature)
+    signed_bundle["pqc_attestation"]["public_key_id"] = "0" * 128
+    with pytest.raises(BundleVerificationError, match="key identifier"):
+        verify_scar_bundle(
+            signed_bundle,
+            trusted_public_key_hex=root.identity.public_key,
+            expected_identity_id="human-test",
+            trusted_pqc_public_key_b64=base64.b64encode(public_key).decode("ascii"),
+        )
