@@ -99,10 +99,10 @@ def verify_scar_bundle(
     derived_identity = hashlib.sha3_512(b"SAMA_IDENTITY:" + public_bytes).hexdigest()
     identity_id = bundle.get("identity_id")
     device_id = bundle.get("device_id")
-    if identity_id != expected_identity_id or identity_id != device_id:
-        raise BundleVerificationError("identity/device binding does not match pinned identity")
-    if derived_identity != expected_identity_id:
-        raise BundleVerificationError("pinned public key does not derive the expected identity")
+    if identity_id != expected_identity_id:
+        raise BundleVerificationError("human identity does not match the expected owner identity")
+    if device_id != derived_identity:
+        raise BundleVerificationError("pinned public key does not derive the recorded device identity")
 
     previous = GENESIS_EVENT_HASH
     event_signatures_valid = True
