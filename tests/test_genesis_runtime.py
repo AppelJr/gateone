@@ -5,6 +5,7 @@ import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
+import oqs
 from blake3 import blake3
 
 from sia.authority_gate import (
@@ -82,7 +83,6 @@ def _signed_envelope(sign, *, envelope_id="env-runtime-1", now=None):
 
 
 def test_real_local_trust_store_verifies_mldsa_signature_approval_parent_epoch_and_replay(tmp_path):
-    oqs = pytest.importorskip("oqs", reason="ML-DSA-87 backend unavailable on this runner")
     authority = FakeAuthority()
     runtime = LocalGenesisGateRuntime(authority, tmp_path / "trust.sqlite3")
     runtime.trust_store.set_policy_epoch(7)
@@ -117,7 +117,6 @@ def test_real_local_trust_store_verifies_mldsa_signature_approval_parent_epoch_a
 
 
 def test_real_local_trust_store_rejects_signature_tampering_and_records_denial(tmp_path):
-    oqs = pytest.importorskip("oqs", reason="ML-DSA-87 backend unavailable on this runner")
     authority = FakeAuthority()
     runtime = LocalGenesisGateRuntime(authority, tmp_path / "trust.sqlite3")
     runtime.trust_store.set_policy_epoch(7)
@@ -149,7 +148,6 @@ def test_real_local_trust_store_rejects_signature_tampering_and_records_denial(t
 
 
 def test_authorized_genesis_v3_issues_a_verifiable_downstream_receipt(tmp_path):
-    oqs = pytest.importorskip("oqs", reason="ML-DSA-87 backend unavailable on this runner")
     authority = FakeAuthority()
     runtime = LocalGenesisGateRuntime(authority, tmp_path / "receipt-trust.sqlite3")
     runtime.trust_store.set_policy_epoch(7)
