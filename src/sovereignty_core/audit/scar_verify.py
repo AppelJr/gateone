@@ -5,6 +5,7 @@ It deliberately does not claim ML-DSA-87 or dual-signature assurance.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 from dataclasses import dataclass
@@ -15,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from sia.utils.canonical import canonical_bytes
 from sovereignty_core.audit.merkle import build_merkle_from_scarlog
+from gateone.verifier.pqc import MLDSA87Verifier
 
 GENESIS_EVENT_HASH = "0" * 128
 
@@ -35,6 +37,7 @@ class BundleVerification:
     signature_algorithm: str
     pqc_status: str = "UNPROVEN"
     overall_status: str = "UNPROVEN"
+    pqc_key_id: str | None = None
 
 
 def strict_json_loads(raw: str) -> Any:
@@ -74,6 +77,7 @@ def verify_scar_bundle(
     *,
     trusted_public_key_hex: str,
     expected_identity_id: str,
+    trusted_pqc_public_key_b64: str | None = None,
 ) -> BundleVerification:
     """Verify bundle identity, Ed25519 event signatures, chain, Merkle root and attestation.
 
