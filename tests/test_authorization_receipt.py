@@ -4,6 +4,7 @@ import base64
 from datetime import datetime, timedelta, timezone
 
 import pytest
+import oqs
 
 from sia.authority_gate import AuthorizationDecision
 from sia.authorization_receipt import (
@@ -39,7 +40,6 @@ def test_receipt_requires_real_signer_and_allowed_gate_decision():
 
 
 def test_signed_gate_receipt_verifies_and_rejects_tampering_or_wrong_audience():
-    oqs = pytest.importorskip("oqs", reason="ML-DSA-87 backend unavailable")
     now = datetime.now(timezone.utc)
     with oqs.Signature("ML-DSA-87") as signer:
         public_key = signer.generate_keypair()
@@ -74,7 +74,6 @@ def test_signed_gate_receipt_verifies_and_rejects_tampering_or_wrong_audience():
 
 
 def test_expired_gate_receipt_is_denied():
-    oqs = pytest.importorskip("oqs", reason="ML-DSA-87 backend unavailable")
     now = datetime.now(timezone.utc)
     with oqs.Signature("ML-DSA-87") as signer:
         public_key = signer.generate_keypair()
