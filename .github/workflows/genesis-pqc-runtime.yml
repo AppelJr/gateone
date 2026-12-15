@@ -1,6 +1,18 @@
 name: Genesis ML-DSA Runtime Integration
 
 on:
+  push:
+    branches: ["main", "codex/fix-node-ci-workflow"]
+    paths:
+      - "src/sia/genesis_*.py"
+      - "src/sia/production_trust.py"
+      - "src/gateone/verifier/pqc.py"
+      - "tests/test_genesis_*.py"
+      - "tests/test_authorization_receipt.py"
+      - "third_party/provenance/genesis"
+      - "pyproject.toml"
+      - "constraints/py312.txt"
+      - ".github/workflows/genesis-pqc-runtime.yml"
   pull_request:
     branches: ["main"]
     paths:
@@ -19,7 +31,7 @@ permissions:
 
 concurrency:
   group: genesis-pqc-runtime-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   mldsa87-runtime:
@@ -59,4 +71,24 @@ jobs:
           PY
 
       - name: Run Genesis-to-GateOne PQC integration tests
-        run: pytest -q tests/test_genesis_runtime.py tests/test_genesis_submodule_contract.py tests/test_authorization_receipt.py
+        run: pytest -q --junitxml=pqc-integration.xml tests/test_genesis_runtime.py tests/test_genesis_submodule_contract.py tests/test_authorization_receipt.py
+
+      - name: Assert PQC integration tests executed with zero skips
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("pqc-integration.xml").getroot()
+          suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+          tests = sum(int(s.get("tests", "0")) for s in suites)
+          skipped = sum(int(s.get("skipped", "0")) for s in suites)
+          failures = sum(int(s.get("failures", "0")) for s in suites)
+          errors = sum(int(s.get("errors", "0")) for s in suites)
+          print(f"PQC_TESTS={tests} SKIPPED={skipped} FAILURES={failures} ERRORS={errors}")
+          if tests < 1 or skipped or failures or errors:
+              sys.exit("PQC conformance gate failed: require executed tests and zero skips/failures/errors")
+          PY
+
