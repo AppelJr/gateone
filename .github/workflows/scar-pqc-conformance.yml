@@ -5,16 +5,20 @@ on:
     branches: ["GPT", "gpt/**"]
     paths:
       - "src/gateone/verifier/pqc.py"
+      - "src/sia/**"
       - "src/sovereignty_core/audit/**"
       - "tests/sovereignty_core/test_scar_bundle_verifier.py"
+      - "tests/sovereignty_core/test_sia_import_graph.py"
       - ".github/workflows/scar-pqc-conformance.yml"
       - "pyproject.toml"
   pull_request:
     branches: ["GPT"]
     paths:
       - "src/gateone/verifier/pqc.py"
+      - "src/sia/**"
       - "src/sovereignty_core/audit/**"
       - "tests/sovereignty_core/test_scar_bundle_verifier.py"
+      - "tests/sovereignty_core/test_sia_import_graph.py"
       - ".github/workflows/scar-pqc-conformance.yml"
       - "pyproject.toml"
   workflow_dispatch:
@@ -51,6 +55,6 @@ jobs:
               assert not signer.verify(message + b"-tampered", signature, public_key)
           print("REAL_ML_DSA_87_PROVIDER=PASS")
           PY
-      - name: Run SCAR dual-signature conformance tests
+      - name: Run SCAR and SIA import-graph conformance tests
         run: |
-          pytest tests/sovereignty_core/test_scar_bundle_verifier.py -q --tb=short
+          pytest tests/sovereignty_core/test_scar_bundle_verifier.py tests/sovereignty_core/test_sia_import_graph.py -q --tb=short
