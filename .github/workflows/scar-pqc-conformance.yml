@@ -1,0 +1,56 @@
+name: SCAR ML-DSA-87 Dual-Signature Conformance
+
+on:
+  push:
+    branches: ["GPT", "gpt/**"]
+    paths:
+      - "src/gateone/verifier/pqc.py"
+      - "src/sovereignty_core/audit/**"
+      - "tests/sovereignty_core/test_scar_bundle_verifier.py"
+      - ".github/workflows/scar-pqc-conformance.yml"
+      - "pyproject.toml"
+  pull_request:
+    branches: ["GPT"]
+    paths:
+      - "src/gateone/verifier/pqc.py"
+      - "src/sovereignty_core/audit/**"
+      - "tests/sovereignty_core/test_scar_bundle_verifier.py"
+      - ".github/workflows/scar-pqc-conformance.yml"
+      - "pyproject.toml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scar-pqc-dual-signature:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install real liboqs ML-DSA backend and project tests
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -e ".[dev,pqc]"
+      - name: Prove ML-DSA-87 provider is available
+        run: |
+          python - <<'PY'
+          import oqs
+          assert "ML-DSA-87" in oqs.get_enabled_sig_mechanisms()
+          with oqs.Signature("ML-DSA-87") as signer:
+              public_key = signer.generate_keypair()
+              message = b"SAMA-SCAR-MLDSA87/1 provider self-test"
+              signature = signer.sign(message)
+              assert signer.verify(message, signature, public_key)
+              assert not signer.verify(message + b"-tampered", signature, public_key)
+          print("REAL_ML_DSA_87_PROVIDER=PASS")
+          PY
+      - name: Run SCAR dual-signature conformance tests
+        run: |
+          pytest tests/sovereignty_core/test_scar_bundle_verifier.py -q --tb=short
