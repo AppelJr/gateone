@@ -359,3 +359,12 @@ Other flags: --base-url to check a staging build, --dir to point at a different 
 Certificates on macOS
 
 Framework Python builds on macOS ship without a usable CA bundle, which makes every fetch fail with CERTIFICATE_VERIFY_FAILED. The script detects an empty trust store and falls back to certifi when it is installed; if it is not, run pip install certifi (or the Install Certificates.command bundled with python.org builds).
+
+
+## ML-DSA runtime verification boundary
+
+Schema conformance for ML-DSA identifiers is not a cryptographic signature test. The runtime conformance path is the `Genesis ML-DSA Runtime Integration` workflow, which installs the `[pqc]` extra, performs an actual ML-DSA-87 key-generation/sign/verify probe, and runs the GateOne authorization and Genesis integration tests.
+
+The earlier `Python Tests` workflow installed only `[dev]`; tests using `pytest.importorskip("oqs")` could therefore be skipped. The remediation branch removes those silent skips, installs `[dev,pqc]`, runs an explicit ML-DSA-87 probe, and requires the critical PQC test group to report zero skips. Do not treat the earlier Python Tests green as proof of ML-DSA runtime conformance.
+
+See [CI Evidence](docs/CI_EVIDENCE.md) for the exact run and test status.
