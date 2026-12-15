@@ -26,7 +26,7 @@ def _verify(root, bundle):
     return verify_scar_bundle(
         bundle,
         trusted_public_key_hex=root.identity.public_key,
-        expected_identity_id=root.identity.identity_id,
+        expected_identity_id="human-test",
     )
 
 
