@@ -2,7 +2,7 @@ name: Dashboard Lint
 
 on:
   push:
-    branches: ["main", "copilot/**", "feature/**"]
+    branches: ["main", "feature/**"]
     paths:
       - "src/dashboard/**"
       - "tests/dashboard/**"
