@@ -1,0 +1,38 @@
+# Sovereignty GateOne Python runtime dependencies
+# Python >= 3.12 (see pyproject.toml).
+
+# Post-quantum algorithms: ML-DSA, ML-KEM, SLH-DSA and Falcon are
+# provided by the liboqs C library through this binding. Availability is
+# determined by the compiled liboqs build; callers must check enabled
+# mechanisms and fail closed when a required algorithm is unavailable.
+liboqs-python==0.17.0
+
+# Classical/hybrid cryptographic primitives and authenticated encryption.
+cryptography==49.0.0
+
+# JOSE/JWT parsing and signature verification. Keep issuer/JWKS trust
+# configuration external; never trust token-embedded keys.
+python-jose[cryptography]
+
+# Password hashing (Argon2id).
+argon2-cffi
+
+# BLAKE3 digest implementation.
+blake3
+
+# Merkle tree construction and proofs.
+pymerkle
+
+# Shamir secret sharing mnemonic implementation.
+shamir-mnemonic
+
+# ChaCha20-Poly1305 is supplied by cryptography; no separate package.
+# Poly1305 is supplied by cryptography; no separate package.
+
+# CLI tools are not Python runtime dependencies and do not belong in
+# requirements.txt:
+#   openai-cli
+#   xai-cli
+#   anthropic-cli
+# Install and pin each CLI independently using its vendor-supported
+# distribution method after verifying its provenance and executable name.
