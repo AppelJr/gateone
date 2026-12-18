@@ -1,0 +1,42 @@
+# Sovereignty GateOne runtime dependencies
+# Python >= 3.12. Exact direct pins; regenerate and review a complete
+# transitive/hash lock for each deployment platform before release.
+
+# Open Quantum Safe Python binding. The native liboqs build is a separate
+# artifact and MUST be pinned, provenance-verified, and built with an
+# explicit algorithm allow-list. Binding version alone is insufficient.
+liboqs-python==0.17.0
+
+# Cryptographic primitives: AES-GCM, ChaCha20-Poly1305, Poly1305, etc.
+cryptography==51.0.1
+
+# JOSE/JWT. Explicit cryptography backend; application must enforce
+# algorithm allow-lists and externally configured issuer/JWKS trust.
+python-jose[cryptography]==3.5.0
+
+# Argon2id password hashing implementation.
+argon2-cffi==25.1.0
+
+# BLAKE3 implementation (not SHA-256/BLAKE2 substitution).
+blake3==1.0.12
+
+# SLIP-0039 Shamir mnemonic shares. This is not a substitute for
+# threshold-signature schemes or a general-purpose Shamir API.
+shamir-mnemonic==0.3.0
+
+# Merkle:
+# Do NOT pull pymerkle 7.0.0 into this security-sensitive dependency set:
+# its PyPI release page explicitly says it requires a security audit, and
+# the release has no PyPI provenance. Implement the project's versioned,
+# domain-separated BLAKE3 Merkle contract in reviewed first-party code.
+# No generic package named "merkle" is trusted by name alone.
+
+# ChaCha20-Poly1305 and Poly1305 are provided by cryptography above;
+# separate packages would duplicate/conflict with the vetted API.
+
+# Provider CLIs are separate executables, not Python dependencies.
+# Pin/install them in a separately reviewed toolchain manifest:
+#   OpenAI Codex CLI: @openai/codex==0.130.0
+#   Anthropic Claude Code: @anthropic-ai/claude-code==2.1.348
+#   xAI Grok CLI: official installer, GROK_VERSION=0.1.42
+# Never install arbitrary similarly named PyPI packages for these tools.

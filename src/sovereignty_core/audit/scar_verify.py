@@ -5,6 +5,7 @@ It deliberately does not claim ML-DSA-87 or dual-signature assurance.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 from dataclasses import dataclass
@@ -15,6 +16,8 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 from sia.utils.canonical import canonical_bytes
 from sovereignty_core.audit.merkle import build_merkle_from_scarlog
+from gateone.verifier.pqc import MLDSA87Verifier
+from sovereignty_core.audit.scar_pqc import scar_pqc_signing_document
 
 GENESIS_EVENT_HASH = "0" * 128
 
@@ -35,6 +38,7 @@ class BundleVerification:
     signature_algorithm: str
     pqc_status: str = "UNPROVEN"
     overall_status: str = "UNPROVEN"
+    pqc_key_id: str | None = None
 
 
 def strict_json_loads(raw: str) -> Any:
@@ -74,6 +78,7 @@ def verify_scar_bundle(
     *,
     trusted_public_key_hex: str,
     expected_identity_id: str,
+    trusted_pqc_public_key_b64: str | None = None,
 ) -> BundleVerification:
     """Verify bundle identity, Ed25519 event signatures, chain, Merkle root and attestation.
 
@@ -166,8 +171,54 @@ def verify_scar_bundle(
     if not attestation_valid:
         raise BundleVerificationError("Ed25519 Merkle attestation invalid")
 
-    # Current repository bundle format contains only the configured backend's
-    # signature. It does not carry an independently verified ML-DSA-87 signature.
+    pqc_status = "UNPROVEN"
+    pqc_key_id = None
+    signature_algorithm = "Ed25519"
+    overall_status = "UNPROVEN"
+
+    if trusted_pqc_public_key_b64 is not None:
+        pqc_attestation = bundle.get("pqc_attestation")
+        if not isinstance(pqc_attestation, dict) or set(pqc_attestation) != {
+            "algorithm", "public_key_id", "signature_b64"
+        }:
+            raise BundleVerificationError("missing or malformed ML-DSA-87 attestation")
+        if pqc_attestation.get("algorithm") != "ML-DSA-87":
+            raise BundleVerificationError("SCAR bundle does not declare ML-DSA-87")
+        try:
+            trusted_pqc_public_key = base64.b64decode(
+                trusted_pqc_public_key_b64, validate=True
+            )
+            pqc_signature = base64.b64decode(
+                pqc_attestation["signature_b64"], validate=True
+            )
+        except (TypeError, ValueError) as exc:
+            raise BundleVerificationError("ML-DSA-87 key or signature is not valid base64") from exc
+        if len(trusted_pqc_public_key) != 2592:
+            raise BundleVerificationError("trusted ML-DSA-87 public key must be 2592 bytes")
+        if len(pqc_signature) != 4627:
+            raise BundleVerificationError("ML-DSA-87 signature must be 4627 bytes")
+        pqc_key_id = hashlib.sha3_512(trusted_pqc_public_key).hexdigest()
+        if pqc_attestation.get("public_key_id") != pqc_key_id:
+            raise BundleVerificationError("ML-DSA-87 public-key identifier mismatch")
+
+        pqc_payload = canonical_bytes(scar_pqc_signing_document(bundle))
+        pqc_result = MLDSA87Verifier().verify(
+            payload=pqc_payload,
+            signature_b64=pqc_attestation["signature_b64"],
+            public_key_b64=trusted_pqc_public_key_b64,
+        )
+        if not pqc_result.available:
+            raise BundleVerificationError(
+                "ML-DSA-87 verification backend unavailable: " + pqc_result.reason
+            )
+        if not pqc_result.verified:
+            raise BundleVerificationError(
+                "ML-DSA-87 signature invalid: " + pqc_result.reason
+            )
+        pqc_status = "PASS"
+        signature_algorithm = "Ed25519 + ML-DSA-87"
+        overall_status = "PASS"
+
     return BundleVerification(
         identity_id=identity_id,
         device_id=device_id,
@@ -176,7 +227,8 @@ def verify_scar_bundle(
         event_signatures_valid=event_signatures_valid,
         merkle_valid=merkle_valid,
         attestation_valid=attestation_valid,
-        signature_algorithm="Ed25519",
-        pqc_status="UNPROVEN",
-        overall_status="UNPROVEN",
+        signature_algorithm=signature_algorithm,
+        pqc_status=pqc_status,
+        overall_status=overall_status,
+        pqc_key_id=pqc_key_id,
     )

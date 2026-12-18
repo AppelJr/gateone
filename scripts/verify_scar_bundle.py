@@ -58,6 +58,8 @@ def main() -> int:
     parser.add_argument("--public-key-hex", required=True,
                         help="out-of-band pinned Ed25519 public key (32-byte hex)")
     parser.add_argument("--expected-identity-id", required=True)
+    parser.add_argument("--pqc-public-key-b64", default=None,
+                        help="out-of-band pinned ML-DSA-87 public key (base64); omit only to report UNPROVEN")
     args = parser.parse_args()
 
     try:
@@ -67,6 +69,7 @@ def main() -> int:
             bundle,
             trusted_public_key_hex=args.public_key_hex,
             expected_identity_id=args.expected_identity_id,
+            trusted_pqc_public_key_b64=args.pqc_public_key_b64,
         )
     except (OSError, UnicodeError, BundleVerificationError) as exc:
         print(json.dumps({"status": "FAIL", "reason": str(exc)}, sort_keys=True))
@@ -83,6 +86,7 @@ def main() -> int:
         "attestation_valid": result.attestation_valid,
         "signature_algorithm": result.signature_algorithm,
         "pqc_status": result.pqc_status,
+        "pqc_key_id": result.pqc_key_id,
         "mutations": "NONE",
     }
     print(json.dumps(report, sort_keys=True, indent=2))

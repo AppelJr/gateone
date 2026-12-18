@@ -1,0 +1,18 @@
+--- a/server.py
++++ b/server.py
+@@ -37,7 +37,6 @@
+ from pathlib import Path
+ 
+ sys.path.insert(0, str(Path(__file__).resolve().parent))
+-from sovalert import Alerts  # noqa: E402
+ from sovalerts import Alerts, cert_health  # noqa: E402
+ from sovkeys import KeyStore  # noqa: E402
+ from sovlog import ChainLog, canon, sha256_hex  # noqa: E402
+@@ -86,7 +85,6 @@
+         self.fail_lock = threading.Lock()
+         self.scar_cache = (0.0, None)
+         self.prev_health = {}
+-        self.alerts = Alerts(self.state / "alerts.json", self.net_permit)
+         self.token = self._admin_token()
+         self.alerts = Alerts(self)
+         self.mode = self._load("mode.json", {"mode": "hybrid"})["mode"]
