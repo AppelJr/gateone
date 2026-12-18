@@ -5,6 +5,7 @@
 - Sovereign Auth is an independent OAuth 2.0 / OpenID Connect issuer. The supplied implementation signs tokens with ES256. ES256 is a compatibility identity assertion, **not PQC** and never a substitute for GateOne's ML-DSA-87 plus TPM attestation path.
 - `gateone.integrations.oidc` verifies an access token against an explicitly supplied issuer JWKS. It performs no network fetch and does not trust token-embedded keys. It returns an authenticated principal and provenance record.
 - The resulting `IdentityContext` is marked verified for issuer authentication only, `hardware_backed=False`, and has no device binding. GateOne capability verification and policy evaluation remain mandatory and independent.
+- `gateone.integrations.console` provides a strictly read-only `/api/health` probe. It sends no API key, follows no redirects, accepts loopback HTTP only, and requires HTTPS plus an explicit host allow-list for remote endpoints.
 - Sovereign Console remains a separate operator surface and process. Its state directory, admin token, PKI material, API keys, Git service credentials, and event log must remain separate from GateOne and Auth state. Do not share master keys or copy secrets between services.
 
 ## Trust inputs
@@ -13,7 +14,7 @@ The deployment must provide the configured issuer URL, API audience, and JWKS ob
 
 ## Explicit limitations
 
-The supplied Auth and Console archives use SHA-256 hash-chained logs. Those historical logs are not BLAKE3 SCAR and must not be relabelled or represented as PQC evidence. GateOne's existing SCAR/Merkle implementation and PR #19 are a separate cryptographic track; this integration does not silently change their hash format. No production certification or full Auth/Console runtime conformance is claimed by this adapter.
+The supplied Auth and Console archives use SHA-256 hash-chained logs. Those historical logs are not BLAKE3 SCAR and must not be relabelled or represented as PQC evidence. GateOne's existing SCAR/Merkle implementation and PR #19 are a separate cryptographic track; this integration does not silently change their hash format. No production certification or full Auth/Console runtime conformance is claimed by these adapters.
 
 ## Required deployment topology
 
@@ -30,4 +31,4 @@ Run Auth and Console as separate loopback-bound services behind an owner-control
 
 ## Verification
 
-Run `pytest tests/gateone/integrations/test_oidc.py`. These tests exercise real P-256 signatures and negative cases. They do not establish the complete Auth server, Console server, ML-DSA-87 provider, TPM hardware, or deployment as production-ready.
+Run `pytest tests/gateone/integrations`. These tests exercise real P-256 signatures and a live loopback HTTP health endpoint, including negative cases and redirect rejection. They do not establish the complete Auth server, Console server, ML-DSA-87 provider, TPM hardware, or deployment as production-ready.

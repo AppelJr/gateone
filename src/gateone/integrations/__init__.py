@@ -1,5 +1,6 @@
-"Explicit adapters between GateOne and independently governed services."
+"""Explicit adapters between GateOne and independently governed services."""
 
+from gateone.integrations.console import ConsoleHealth, ConsoleHealthProbe, ConsoleProbeError
 from gateone.integrations.oidc import (
     OIDCPrincipal,
     OIDCVerificationError,
@@ -8,6 +9,9 @@ from gateone.integrations.oidc import (
 )
 
 __all__ = [
+    "ConsoleHealth",
+    "ConsoleHealthProbe",
+    "ConsoleProbeError",
     "OIDCPrincipal",
     "OIDCVerificationError",
     "OIDCIdentityVerifier",
