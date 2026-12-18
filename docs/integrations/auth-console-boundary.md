@@ -8,6 +8,24 @@
 - `gateone.integrations.console` provides a strictly read-only `/api/health` probe. It sends no API key, follows no redirects, accepts loopback HTTP only, and requires HTTPS plus an explicit host allow-list for remote endpoints.
 - Sovereign Console remains a separate operator surface and process. Its state directory, admin token, PKI material, API keys, Git service credentials, and event log must remain separate from GateOne and Auth state. Do not share master keys or copy secrets between services.
 
+## Supplied Console startup defect and repair
+
+The as-found Console archive imported `Alerts` twice under the same name. The second import replaced the first class, but `App.__init__` then called it with the first class's two-argument constructor. The service exited immediately with:
+
+`TypeError: Alerts.__init__() takes 2 positional arguments but 3 were given`
+
+The repair removes the stale import and the invalid first constructor call. The existing `Alerts(self)` initialization remains the single active implementation.
+
+Apply the minimal patch from the Console source directory:
+
+```sh
+patch --dry-run -p1 < 0001-alerts-init.patch
+patch -p1 < 0001-alerts-init.patch
+python -m py_compile server.py
+```
+
+The original archive's `SHA256SUMS` authenticates the as-found files. Keep that manifest unchanged as provenance; the patch is a separate, reviewable overlay and changes the post-patch digest of `server.py`.
+
 ## Trust inputs
 
 The deployment must provide the configured issuer URL, API audience, and JWKS obtained from that issuer through an authenticated channel. JWKS must be deployment-pinned or otherwise integrity-protected. Rotation must update the trusted JWKS deliberately. A token cannot introduce its own trust key.
