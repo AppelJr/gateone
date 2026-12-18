@@ -129,3 +129,27 @@ def test_id_token_type_is_not_accepted_as_access_token():
         verify_oidc_access_token(
             token, jwks=jwks, issuer="https://auth.example.test", audience="gateone-api"
         )
+
+
+def test_caller_constructed_principal_cannot_mint_verified_identity():
+    from gateone.integrations.oidc import OIDCPrincipal
+    forged = OIDCPrincipal(
+        "https://auth.example.test", "owner-123", "gateone-client", "token-123",
+        "auth-key-1", "ES256", frozenset({"gateone.invoke"}), 100, 200,
+    )
+    with pytest.raises(OIDCVerificationError, match="not created"):
+        forged.identity_context()
+
+
+def test_mutated_oidc_context_fails_process_seal():
+    from dataclasses import replace
+    token, jwks = make_token()
+    principal = verify_oidc_access_token(
+        token, jwks=jwks, issuer="https://auth.example.test", audience="gateone-api"
+    )
+    context = principal.identity_context()
+    changed = dict(context.metadata)
+    changed["subject"] = "attacker"
+    forged = replace(context, metadata=changed)
+    allowed, code, _ = OIDCIdentityVerifier(issuer="https://auth.example.test").verify_identity(forged)
+    assert not allowed and code == "OIDC_CONTEXT_UNSEALED"

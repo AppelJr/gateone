@@ -7,10 +7,12 @@ attestation. Authorization and cryptographic provenance remain independent.
 from __future__ import annotations
 
 import base64
+import hmac
 import json
 import re
+import secrets
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 from cryptography.exceptions import InvalidSignature
@@ -22,6 +24,17 @@ from sia.authority_gate import IdentityContext, IdentityVerifier
 
 _B64URL_RE = re.compile(r"^[A-Za-z0-9_-]+$")
 _KID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_PROCESS_CONTEXT_KEY = secrets.token_bytes(32)
+
+
+def _context_tag(fields: Mapping[str, Any]) -> str:
+    """Seal a verified principal context against accidental caller mutation.
+
+    This process-local tag is not a user/device signature and is never SCAR
+    evidence. Cryptographic issuer verification occurs before the tag is minted.
+    """
+    raw = json.dumps(fields, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hmac.new(_PROCESS_CONTEXT_KEY, raw, "sha256").hexdigest()
 
 
 class OIDCVerificationError(ValueError):
@@ -81,13 +94,23 @@ class OIDCPrincipal:
     scopes: frozenset[str]
     issued_at: int
     expires_at: int
+    _verification_tag: str | None = field(default=None, init=False, repr=False, compare=False)
+
+    def _tag_fields(self) -> dict[str, Any]:
+        return {
+            "issuer": self.issuer, "subject": self.subject, "client_id": self.client_id,
+            "token_id": self.token_id, "key_id": self.key_id, "algorithm": self.algorithm,
+            "scopes": sorted(self.scopes), "issued_at": self.issued_at, "expires_at": self.expires_at,
+        }
 
     @property
     def identity_id(self) -> str:
         return f"oidc:{self.issuer}#{self.subject}"
 
     def identity_context(self) -> IdentityContext:
-        """Create an identity assertion; it is explicitly not hardware-backed."""
+        """Create a process-sealed identity assertion; never hardware-backed."""
+        if self._verification_tag is None:
+            raise OIDCVerificationError("principal was not created by successful token verification")
         return IdentityContext(
             identity_id=self.identity_id,
             device_id=None,
@@ -98,6 +121,7 @@ class OIDCPrincipal:
                 "issuer": self.issuer,
                 "subject": self.subject,
                 "client_id": self.client_id,
+                "scopes": sorted(self.scopes),
                 "provenance": {
                     "token_id": self.token_id,
                     "key_id": self.key_id,
@@ -105,6 +129,7 @@ class OIDCPrincipal:
                     "issued_at": self.issued_at,
                     "expires_at": self.expires_at,
                 },
+                "_verification_tag": self._verification_tag,
             },
         )
 
@@ -221,9 +246,9 @@ def verify_oidc_access_token(
     scopes = frozenset(raw_scope.split())
     if required_scope and required_scope not in scopes:
         raise OIDCVerificationError("required OAuth scope is absent")
-    return OIDCPrincipal(
-        issuer, subject, client_id, token_id, kid, "ES256", scopes, iat, exp
-    )
+    principal = OIDCPrincipal(issuer, subject, client_id, token_id, kid, "ES256", scopes, iat, exp)
+    object.__setattr__(principal, "_verification_tag", _context_tag(principal._tag_fields()))
+    return principal
 
 
 class OIDCIdentityVerifier(IdentityVerifier):
@@ -242,34 +267,45 @@ class OIDCIdentityVerifier(IdentityVerifier):
         if identity is None or not identity.verified:
             return False, "OIDC_IDENTITY_MISSING", "A verified OIDC identity is required"
         metadata = identity.metadata
-        if (
-            not isinstance(metadata, Mapping)
-            or metadata.get("identity_source") != "OIDC"
-            or metadata.get("issuer") != self._issuer
-        ):
+        if not isinstance(metadata, Mapping):
+            return False, "OIDC_PROVENANCE_INVALID", "OIDC identity metadata is missing"
+        if metadata.get("identity_source") != "OIDC" or metadata.get("issuer") != self._issuer:
             return False, "OIDC_ISSUER_MISMATCH", "Identity is not from the configured OIDC issuer"
         provenance = metadata.get("provenance")
         if not isinstance(provenance, Mapping) or not all(
             isinstance(provenance.get(name), expected)
             and not isinstance(provenance.get(name), bool)
             for name, expected in (
-                ("token_id", str),
-                ("key_id", str),
-                ("algorithm", str),
-                ("issued_at", int),
-                ("expires_at", int),
+                ("token_id", str), ("key_id", str), ("algorithm", str),
+                ("issued_at", int), ("expires_at", int),
             )
         ):
             return False, "OIDC_PROVENANCE_INVALID", "OIDC token provenance is incomplete"
-        if (
-            provenance["algorithm"] != "ES256"
-            or provenance["expires_at"] <= int(time.time())
-        ):
+        scopes = metadata.get("scopes")
+        if not isinstance(scopes, (list, tuple)) or not all(isinstance(item, str) for item in scopes):
+            return False, "OIDC_PROVENANCE_INVALID", "OIDC scope provenance is invalid"
+        fields = {
+            "issuer": metadata.get("issuer"),
+            "subject": metadata.get("subject"),
+            "client_id": metadata.get("client_id"),
+            "token_id": provenance.get("token_id"),
+            "key_id": provenance.get("key_id"),
+            "algorithm": provenance.get("algorithm"),
+            "scopes": sorted(scopes),
+            "issued_at": provenance.get("issued_at"),
+            "expires_at": provenance.get("expires_at"),
+        }
+        expected_tag = _context_tag(fields)
+        tag = metadata.get("_verification_tag")
+        if not isinstance(tag, str) or not hmac.compare_digest(tag, expected_tag):
+            return False, "OIDC_CONTEXT_UNSEALED", "Identity context was not minted by this process after token verification"
+        if fields["algorithm"] != "ES256" or fields["expires_at"] <= int(time.time()):
             return False, "OIDC_TOKEN_INVALID", "OIDC token provenance is expired or uses an unexpected algorithm"
         if identity.hardware_backed:
             return False, "OIDC_HARDWARE_CLAIM_INVALID", "OIDC assertion cannot claim hardware-backed identity"
-        if not identity.identity_id.startswith(f"oidc:{self._issuer}#"):
+        expected_identity = f"oidc:{self._issuer}#{fields['subject']}"
+        if identity.identity_id != expected_identity:
             return False, "OIDC_SUBJECT_BINDING_INVALID", "OIDC subject is not bound to the identity identifier"
-        return True, "OIDC_IDENTITY_VERIFIED", (
-            "OIDC principal verified; GateOne capability and policy checks remain required"
-        )
+        if not isinstance(fields["client_id"], str) or not fields["client_id"]:
+            return False, "OIDC_PROVENANCE_INVALID", "OIDC client provenance is missing"
+        return True, "OIDC_IDENTITY_VERIFIED", "OIDC principal verified; GateOne capability and policy checks remain required"

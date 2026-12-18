@@ -4,7 +4,7 @@
 
 - Sovereign Auth is an independent OAuth 2.0 / OpenID Connect issuer. The supplied implementation signs tokens with ES256. ES256 is a compatibility identity assertion, **not PQC** and never a substitute for GateOne's ML-DSA-87 plus TPM attestation path.
 - `gateone.integrations.oidc` verifies an access token against an explicitly supplied issuer JWKS. It performs no network fetch and does not trust token-embedded keys. It returns an authenticated principal and provenance record.
-- The resulting `IdentityContext` is marked verified for issuer authentication only, `hardware_backed=False`, and has no device binding. GateOne capability verification and policy evaluation remain mandatory and independent.
+- The resulting `IdentityContext` is marked verified for issuer authentication only, `hardware_backed=False`, and has no device binding. A process-local integrity tag binds the verified principal metadata to the context and rejects caller-constructed or mutated contexts; this tag is ephemeral application state, not a cryptographic signature or SCAR evidence. GateOne capability verification and policy evaluation remain mandatory and independent.
 - `gateone.integrations.console` provides a strictly read-only `/api/health` probe. It sends no API key, follows no redirects, accepts loopback HTTP only, and requires HTTPS plus an explicit host allow-list for remote endpoints.
 - Sovereign Console remains a separate operator surface and process. Its state directory, admin token, PKI material, API keys, Git service credentials, and event log must remain separate from GateOne and Auth state. Do not share master keys or copy secrets between services.
 
