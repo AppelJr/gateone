@@ -217,3 +217,23 @@ def test_invalid_oidc_token_is_denied_and_audited_without_token_disclosure(tmp_p
     assert result.payload["decision"] == "OIDC_IDENTITY_MISSING"
     assert token not in json.dumps(result.payload)
     adapter.authority.verify_ledger()
+
+
+
+@pytest.mark.parametrize(
+    ("params", "expected_reason"),
+    [
+        (None, "invalid_params_object"),
+        ({"name": "not-a-tool", "arguments": {}}, "unknown_tool"),
+        ({"name": "workspace_read", "arguments": {"path": "x", "extra": "secret"}}, "unsupported_tool_arguments"),
+    ],
+)
+def test_malformed_mcp_requests_are_denied_and_audited(
+    tmp_path: Path, params: object, expected_reason: str
+) -> None:
+    adapter = MCPAuthorityAdapter(workspace=tmp_path, mode="test")
+    result = adapter.call_tool("malformed-request", params)
+    assert result.is_error is True
+    assert result.payload["decision"] == "MCP_REQUEST_INVALID"
+    assert result.payload["failure_reason"] == expected_reason
+    adapter.authority.verify_ledger()
