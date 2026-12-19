@@ -289,16 +289,22 @@ class MCPAuthorityAdapter:
                 }
             )
 
-        if any(key in params for key in ("identity", "capability", "parent_capability")):
-            raise ValueError(
-                "Caller-constructed identity/capability claims are forbidden; "
-                "supply identity_token and opaque capability_token instead"
-            )
-        identity = self._authenticate_identity(params.get("identity_token"))
-        capability = self._opaque_capability_token(params.get("capability_token"))
-        parent_capability = self._opaque_capability_token(
-            params.get("parent_capability_token"), optional=True
+        untrusted_claims = any(
+            key in params for key in ("identity", "capability", "parent_capability")
         )
+        if untrusted_claims:
+            # Do not trust or log caller-constructed authorization claims. Convert
+            # the request into an auditable anonymous denial instead of raising
+            # before the authority/evidence boundary.
+            identity = None
+            capability = None
+            parent_capability = None
+        else:
+            identity = self._authenticate_identity(params.get("identity_token"))
+            capability = self._opaque_capability_token(params.get("capability_token"))
+            parent_capability = self._opaque_capability_token(
+                params.get("parent_capability_token"), optional=True
+            )
         request = OperationRequest(
             operation=self._WORKSPACE_OPERATIONS[name],
             identity=identity,
@@ -306,7 +312,13 @@ class MCPAuthorityAdapter:
             parent_capability=parent_capability,
             requester_id=identity.identity_id if identity is not None else "",
             resource_id=self._resource_id(name, arguments),
-            metadata={"tool_name": name, "arguments": dict(arguments)},
+            metadata={
+                "tool_name": name,
+                "arguments": dict(arguments),
+                "untrusted_claims_rejected": untrusted_claims,
+                "identity_token_present": isinstance(params.get("identity_token"), str),
+                "capability_token_present": isinstance(params.get("capability_token"), str),
+            },
         )
         decision = self.authority.authorize_operation(request)
         if not decision.allowed:
@@ -359,31 +371,34 @@ class MCPAuthorityAdapter:
         return str(arguments.get("path", ".") or ".")
 
     def _authenticate_identity(self, token: Any | None) -> IdentityContext | None:
-        if token is None:
-            return None
-        if not isinstance(token, str) or not token:
-            raise ValueError("identity_token must be a non-empty OIDC access token")
+        # Invalid or unconfigured credentials become anonymous denials so the
+        # authority gate and audit recorder still receive the attempted operation.
         if (
-            self._identity_verifier is None
+            not isinstance(token, str)
+            or not token
+            or self._identity_verifier is None
             or not self._oidc_issuer
             or not self._oidc_audience
             or not isinstance(self._oidc_jwks, dict)
         ):
-            raise OIDCVerificationError("OIDC issuer, audience and pinned JWKS are required")
-        principal = verify_oidc_access_token(
-            token,
-            jwks=self._oidc_jwks,
-            issuer=self._oidc_issuer,
-            audience=self._oidc_audience,
-        )
+            return None
+        try:
+            principal = verify_oidc_access_token(
+                token,
+                jwks=self._oidc_jwks,
+                issuer=self._oidc_issuer,
+                audience=self._oidc_audience,
+            )
+        except OIDCVerificationError:
+            return None
         return principal.identity_context()
 
     @staticmethod
     def _opaque_capability_token(token: Any | None, *, optional: bool = False) -> str | None:
-        if token is None and optional:
+        if token is None:
             return None
         if not isinstance(token, str) or not token or len(token) > 8192:
-            raise ValueError("capability token must be a non-empty opaque string")
+            return None
         return token
 
     @staticmethod
