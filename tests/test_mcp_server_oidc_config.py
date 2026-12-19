@@ -87,3 +87,18 @@ def test_stdio_mcp_entrypoint_wires_oidc_config_and_denies_missing_token(
     })
     assert response is not None
     assert response["result"]["isError"] is True
+
+
+
+def test_malformed_stdio_tool_params_are_denied_and_audited(tmp_path: Path) -> None:
+    server = SovereignMCPServer(workspace=tmp_path)
+    response = server.handle({
+        "jsonrpc": "2.0",
+        "id": "malformed-stdio-call",
+        "method": "tools/call",
+        "params": None,
+    })
+    assert response is not None
+    assert response["result"]["isError"] is True
+    assert "MCP_REQUEST_INVALID" in response["result"]["content"][0]["text"]
+    server.authority_adapter.authority.verify_ledger()
