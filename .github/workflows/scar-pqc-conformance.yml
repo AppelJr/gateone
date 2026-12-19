@@ -6,6 +6,7 @@ on:
     paths:
       - "src/gateone/verifier/pqc.py"
       - "src/sia/**"
+      - "mcp_server.py"
       - "src/sovereignty_core/audit/**"
       - "tests/sovereignty_core/test_scar_bundle_verifier.py"
       - "tests/sovereignty_core/test_sia_import_graph.py"
@@ -18,6 +19,7 @@ on:
     paths:
       - "src/gateone/verifier/pqc.py"
       - "src/sia/**"
+      - "mcp_server.py"
       - "src/sovereignty_core/audit/**"
       - "tests/sovereignty_core/test_scar_bundle_verifier.py"
       - "tests/sovereignty_core/test_sia_import_graph.py"
