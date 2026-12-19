@@ -1,0 +1,149 @@
+{
+  "schema": "sovereignty.pqc.circuit.v1",
+  "circuit_id": "SOV-PQC-CIRCUIT-001",
+  "status": "SOURCE_PINNED_RUNTIME_NOT_ACTIVATED",
+  "authority_boundary": "GateOne authorizes; cryptographic providers do not authorize themselves",
+  "evidence_boundary": "SCAR records provenance and outcomes; it does not grant authority",
+  "source_repositories": [
+    {
+      "id": "mlkem-native",
+      "repository": "AppelJr/mlkem-native",
+      "submodule_path": "third_party/pqc/mlkem-native",
+      "pinned_commit": "898f07f8b746e00d9dc03a113dc93f39fa74b9e5",
+      "role": "FIPS203 ML-KEM candidate",
+      "runtime_enabled": false
+    },
+    {
+      "id": "mldsa-native",
+      "repository": "Sovereignty-0ne/mldsa-native",
+      "submodule_path": "third_party/pqc/mldsa-native",
+      "pinned_commit": "7620607ac4c3333ddc46b1bfc0c4930f648d141f",
+      "role": "FIPS204 ML-DSA candidate",
+      "runtime_enabled": false
+    },
+    {
+      "id": "BLAKE3-QResist",
+      "repository": "Sovereignty-0ne/BLAKE3-QResist",
+      "submodule_path": "third_party/hash/blake3-qresist",
+      "pinned_commit": "3eaeefa52bd906d24cf0357999d1d00b172ca57e",
+      "role": "BLAKE3 integrity hashing only",
+      "runtime_enabled": false
+    },
+    {
+      "id": "mlkem-libjade",
+      "repository": "Sovereignty-0ne/mlkem-libjade",
+      "submodule_path": "third_party/research/mlkem-libjade",
+      "pinned_commit": "c2380886a0d644266661e702d5000027df095a2b",
+      "role": "Quarantined ML-KEM comparison",
+      "runtime_enabled": false
+    },
+    {
+      "id": "tsc",
+      "repository": "Sovereignty-0ne/tsc",
+      "submodule_path": "third_party/governance/pqcp-tsc",
+      "pinned_commit": "473f9313c6251d179e566fdb4bb22fc1abcf4a05",
+      "role": "Governance reference only",
+      "runtime_enabled": false
+    },
+    {
+      "id": "slhdsa-c",
+      "repository": "Sovereignty-0ne/slhdsa-c",
+      "submodule_path": "third_party/research/slhdsa-c",
+      "pinned_commit": "47451432bb04faf8217ffe8a961a75b542bf88e8",
+      "role": "Quarantined SLH-DSA research",
+      "runtime_enabled": false
+    },
+    {
+      "id": "swift-crypto",
+      "repository": "Sovereignty-0ne/swift-crypto",
+      "submodule_path": "third_party/support/swift-crypto",
+      "pinned_commit": "9f96b82711cc4ce5816343c02eccd5ad907972d3",
+      "role": "Supporting Swift crypto library",
+      "runtime_enabled": false
+    },
+    {
+      "id": "Genesis",
+      "repository": "Sovereignty-0ne/Genesis",
+      "submodule_path": "third_party/provenance/genesis",
+      "pinned_commit": "9133088b24c3d9e076a4391abb4ceb105651875c",
+      "role": "Origin and provenance envelope",
+      "runtime_enabled": false
+    }
+  ],
+  "providers": [
+    {
+      "id": "mlkem-native",
+      "standard": "FIPS203",
+      "kind": "KEM",
+      "state": "CANDIDATE_BUILD_AND_ACVP_NOT_RUN",
+      "production_eligible": false
+    },
+    {
+      "id": "mldsa-native",
+      "standard": "FIPS204",
+      "kind": "SIGNATURE",
+      "state": "CANDIDATE_BUILD_AND_ACVP_NOT_RUN",
+      "production_eligible": false
+    },
+    {
+      "id": "blake3-qresist",
+      "standard": "BLAKE3",
+      "kind": "HASH",
+      "state": "SOURCE_PINNED_NOT_BOUND",
+      "production_eligible": false,
+      "post_quantum_claim": false
+    },
+    {
+      "id": "mlkem-libjade",
+      "standard": "FIPS203",
+      "kind": "KEM",
+      "state": "QUARANTINED_PUBLIC_KEY_VALIDATION_GAP",
+      "production_eligible": false
+    },
+    {
+      "id": "slhdsa-c",
+      "standard": "FIPS205",
+      "kind": "SIGNATURE",
+      "state": "QUARANTINED_UPSTREAM_PRODUCTION_WARNING",
+      "production_eligible": false
+    },
+    {
+      "id": "swift-crypto",
+      "kind": "SUPPORT",
+      "state": "AUXILIARY_NOT_PQC_PROVIDER",
+      "production_eligible": false
+    },
+    {
+      "id": "tsc",
+      "kind": "GOVERNANCE",
+      "state": "GOVERNANCE_ONLY",
+      "production_eligible": false
+    },
+    {
+      "id": "Genesis",
+      "kind": "PROVENANCE",
+      "state": "CONTRACT_LINKED",
+      "production_eligible": false
+    }
+  ],
+  "activation_gates": [
+    "native_build_reproducible_from_pinned_sources",
+    "C_ABI_wrapper_reviewed_and_memory_safe",
+    "official_NIST_ACVP_vectors_pass",
+    "known_answer_and_negative_tests_pass",
+    "invalid_key_and_malformed_input_tests_pass",
+    "constant_time_evidence_reviewed_for_target_architectures",
+    "key_custody_backend_independently_verified",
+    "SCAR_durable_receipt_and_independent_verification_pass",
+    "offline_build_and_recovery_demonstrated",
+    "owner_approves_provider_activation"
+  ],
+  "fail_closed_rules": [
+    "no_implicit_provider_fallback",
+    "no_provider_activation_from_source_pin_alone",
+    "no_secrets_in_git_submodules_or_SCAR",
+    "no_use_of_quarantined_providers_for_production",
+    "BLAKE3_is_not_described_as_a_PQC_KEM_or_signature",
+    "SCAR_receipts_do_not_substitute_for_authorization"
+  ]
+}
