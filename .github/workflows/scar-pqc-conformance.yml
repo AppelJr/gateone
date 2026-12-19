@@ -2,7 +2,7 @@ name: SCAR ML-DSA-87 Dual-Signature Conformance
 
 on:
   push:
-    branches: ["main", "/**"]
+    branches: ["main", "GPT", "**"]
     paths:
       - "src/gateone/verifier/pqc.py"
       - "src/sia/**"
@@ -15,7 +15,7 @@ on:
       - ".github/workflows/scar-pqc-conformance.yml"
       - "pyproject.toml"
   pull_request:
-    branches: ["main", "/**"]
+    branches: ["main", "GPT", "**"]
     paths:
       - "src/gateone/verifier/pqc.py"
       - "src/sia/**"
