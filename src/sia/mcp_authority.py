@@ -8,8 +8,19 @@ from pathlib import Path
 from typing import Any
 
 from sia.audit.recorder import AuditRecorder
-from sia.authority_gate import CapabilityRecord, IdentityContext, OperationRequest, ProtectedOperation
+from sia.authority_gate import (
+    CapabilityVerification,
+    CapabilityVerifier,
+    IdentityContext,
+    OperationRequest,
+    ProtectedOperation,
+)
 from sia.authority import SovereignAuthority
+from gateone.integrations.oidc import (
+    OIDCIdentityVerifier,
+    OIDCVerificationError,
+    verify_oidc_access_token,
+)
 
 MAX_FILE_BYTES = 1_000_000
 MAX_LIST_RESULTS = 200
@@ -143,6 +154,21 @@ class WorkspaceExecutor:
         return status
 
 
+class _DenyAllCapabilityVerifier(CapabilityVerifier):
+    """Fail-closed MCP capability verifier until a trusted PQC resolver is injected."""
+
+    def verify_capability(self, request: OperationRequest) -> CapabilityVerification:
+        return CapabilityVerification(
+            allowed=False,
+            reason_code="PQC_CAPABILITY_VERIFIER_NOT_CONFIGURED",
+            reason=(
+                "No trusted ML-DSA-87 plus Ed25519 capability verifier is configured; "
+                "caller-supplied claims are never authorization evidence"
+            ),
+            capability_id=None,
+        )
+
+
 class MCPAuthorityAdapter:
     """Translate MCP tool calls into governed authority operations."""
 
@@ -168,16 +194,38 @@ class MCPAuthorityAdapter:
         authority: SovereignAuthority | None = None,
         workspace_executor: WorkspaceExecutor | None = None,
         audit_recorder: AuditRecorder | None = None,
+        oidc_issuer: str | None = None,
+        oidc_audience: str | None = None,
+        oidc_jwks: dict[str, Any] | None = None,
+        capability_verifier: CapabilityVerifier | None = None,
     ) -> None:
         self.workspace = workspace.resolve()
         self.mode = mode
-        self.authority = authority or self._build_default_authority()
+        self._oidc_issuer = oidc_issuer
+        self._oidc_audience = oidc_audience
+        self._oidc_jwks = oidc_jwks
+        self._identity_verifier = (
+            OIDCIdentityVerifier(issuer=oidc_issuer)
+            if oidc_issuer and oidc_audience and isinstance(oidc_jwks, dict)
+            else None
+        )
+        self._capability_verifier = capability_verifier or _DenyAllCapabilityVerifier()
+        self.authority = authority or self._build_default_authority(
+            self._identity_verifier, self._capability_verifier
+        )
         self.workspace_executor = workspace_executor or WorkspaceExecutor(self.workspace)
         self.audit_recorder = audit_recorder or AuditRecorder(self.authority.ledger)
 
     @staticmethod
-    def _build_default_authority() -> SovereignAuthority:
-        authority = SovereignAuthority(owner_id=os.environ.get("SG_MCP_OWNER_ID", "user:mcp"))
+    def _build_default_authority(
+        identity_verifier: Any | None,
+        capability_verifier: CapabilityVerifier,
+    ) -> SovereignAuthority:
+        authority = SovereignAuthority(
+            owner_id=os.environ.get("SG_MCP_OWNER_ID", "user:mcp"),
+            identity_verifier=identity_verifier,
+            capability_verifier=capability_verifier,
+        )
         authority.initialize()
         return authority
 
@@ -241,9 +289,16 @@ class MCPAuthorityAdapter:
                 }
             )
 
-        identity = self._coerce_identity(params.get("identity"))
-        capability = self._coerce_capability(params.get("capability"))
-        parent_capability = self._coerce_capability(params.get("parent_capability"))
+        if any(key in params for key in ("identity", "capability", "parent_capability")):
+            raise ValueError(
+                "Caller-constructed identity/capability claims are forbidden; "
+                "supply identity_token and opaque capability_token instead"
+            )
+        identity = self._authenticate_identity(params.get("identity_token"))
+        capability = self._opaque_capability_token(params.get("capability_token"))
+        parent_capability = self._opaque_capability_token(
+            params.get("parent_capability_token"), optional=True
+        )
         request = OperationRequest(
             operation=self._WORKSPACE_OPERATIONS[name],
             identity=identity,
@@ -303,72 +358,33 @@ class MCPAuthorityAdapter:
             return "."
         return str(arguments.get("path", ".") or ".")
 
-    @staticmethod
-    def _coerce_identity(raw_identity: Any | None) -> IdentityContext | None:
-        if raw_identity is None or isinstance(raw_identity, IdentityContext):
-            return raw_identity
-        if not isinstance(raw_identity, dict):
-            raise ValueError("Identity context must be an object")
-        identity_id = raw_identity.get("identity_id")
-        verified = raw_identity.get("verified")
-        device_id = raw_identity.get("device_id")
-        if not isinstance(identity_id, str) or not identity_id:
-            raise ValueError("Identity context requires a non-empty identity_id")
-        if not isinstance(verified, bool):
-            raise ValueError("Identity context requires a verified boolean")
-        if device_id is not None and not isinstance(device_id, str):
-            raise ValueError("Identity context device_id must be a string")
-        metadata = raw_identity.get("metadata", {})
-        if not isinstance(metadata, dict):
-            raise ValueError("Identity context metadata must be an object")
-        return IdentityContext(
-            identity_id=identity_id,
-            device_id=device_id,
-            verified=verified,
-            metadata=dict(metadata),
+    def _authenticate_identity(self, token: Any | None) -> IdentityContext | None:
+        if token is None:
+            return None
+        if not isinstance(token, str) or not token:
+            raise ValueError("identity_token must be a non-empty OIDC access token")
+        if (
+            self._identity_verifier is None
+            or not self._oidc_issuer
+            or not self._oidc_audience
+            or not isinstance(self._oidc_jwks, dict)
+        ):
+            raise OIDCVerificationError("OIDC issuer, audience and pinned JWKS are required")
+        principal = verify_oidc_access_token(
+            token,
+            jwks=self._oidc_jwks,
+            issuer=self._oidc_issuer,
+            audience=self._oidc_audience,
         )
+        return principal.identity_context()
 
     @staticmethod
-    def _coerce_capability(raw_capability: Any | None) -> CapabilityRecord | Any | None:
-        if raw_capability is None or isinstance(raw_capability, CapabilityRecord):
-            return raw_capability
-        if not isinstance(raw_capability, dict):
-            return raw_capability
-        capability_id = raw_capability.get("capability_id")
-        owner_identity = raw_capability.get("owner_identity")
-        scopes = raw_capability.get("scopes")
-        if not isinstance(capability_id, str) or not capability_id:
-            raise ValueError("Capability requires a non-empty capability_id")
-        if not isinstance(owner_identity, str) or not owner_identity:
-            raise ValueError("Capability requires a non-empty owner_identity")
-        if not isinstance(scopes, list) or not all(isinstance(scope, str) for scope in scopes):
-            raise ValueError("Capability scopes must be a list of strings")
-        expires_at = raw_capability.get("expires_at")
-        if expires_at is not None and not isinstance(expires_at, (str, int)):
-            raise ValueError("Capability expires_at must be a string or integer timestamp")
-        revoked = raw_capability.get("revoked", False)
-        if not isinstance(revoked, bool):
-            raise ValueError("Capability revoked must be a boolean")
-        provider_id = raw_capability.get("provider_id")
-        issuer_device = raw_capability.get("issuer_device")
-        parent_capability_id = raw_capability.get("parent_capability_id")
-        for value, label in (
-            (provider_id, "provider_id"),
-            (issuer_device, "issuer_device"),
-            (parent_capability_id, "parent_capability_id"),
-        ):
-            if value is not None and not isinstance(value, str):
-                raise ValueError(f"Capability {label} must be a string")
-        return CapabilityRecord(
-            capability_id=capability_id,
-            owner_identity=owner_identity,
-            scopes=frozenset(scopes),
-            provider_id=provider_id,
-            issuer_device=issuer_device,
-            expires_at=expires_at,
-            revoked=revoked,
-            parent_capability_id=parent_capability_id,
-        )
+    def _opaque_capability_token(token: Any | None, *, optional: bool = False) -> str | None:
+        if token is None and optional:
+            return None
+        if not isinstance(token, str) or not token or len(token) > 8192:
+            raise ValueError("capability token must be a non-empty opaque string")
+        return token
 
     @staticmethod
     def _decision_payload(
