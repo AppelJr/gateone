@@ -284,7 +284,7 @@ class MCPAuthorityAdapter:
             schema["required"] = required
         return {"name": name, "description": description, "inputSchema": schema}
 
-    def call_tool(self, request_id: Any, params: dict[str, Any]) -> MCPCallResult:
+    def call_tool(self, request_id: Any, params: Any) -> MCPCallResult:
         safe_request_id = (
             request_id
             if isinstance(request_id, (str, int)) and len(str(request_id)) <= 128
