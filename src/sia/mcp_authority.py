@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 import json
 import os
 from dataclasses import dataclass
@@ -204,7 +205,7 @@ class MCPAuthorityAdapter:
         self.mode = mode
         self._oidc_issuer = oidc_issuer
         self._oidc_audience = oidc_audience
-        self._oidc_jwks = oidc_jwks
+        self._oidc_jwks = copy.deepcopy(oidc_jwks) if isinstance(oidc_jwks, dict) else None
         self._identity_verifier = (
             OIDCIdentityVerifier(issuer=oidc_issuer)
             if oidc_issuer and oidc_audience and isinstance(oidc_jwks, dict)
