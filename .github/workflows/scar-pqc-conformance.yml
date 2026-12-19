@@ -10,6 +10,7 @@ on:
       - "tests/sovereignty_core/test_scar_bundle_verifier.py"
       - "tests/sovereignty_core/test_sia_import_graph.py"
       - "tests/test_mcp_authority_security.py"
+      - "tests/test_mcp_server_oidc_config.py"
       - ".github/workflows/scar-pqc-conformance.yml"
       - "pyproject.toml"
   pull_request:
@@ -21,6 +22,7 @@ on:
       - "tests/sovereignty_core/test_scar_bundle_verifier.py"
       - "tests/sovereignty_core/test_sia_import_graph.py"
       - "tests/test_mcp_authority_security.py"
+      - "tests/test_mcp_server_oidc_config.py"
       - ".github/workflows/scar-pqc-conformance.yml"
       - "pyproject.toml"
   workflow_dispatch:
@@ -59,6 +61,6 @@ jobs:
               assert not signer.verify(message + b"-tampered", signature, public_key)
           print("REAL_ML_DSA_87_PROVIDER=PASS")
           PY
-      - name: Run SCAR and SIA import-graph conformance tests
+      - name: Run MCP, SCAR and SIA authority conformance tests
         run: |
-          pytest tests/test_mcp_authority_security.py tests/sovereignty_core/test_scar_bundle_verifier.py tests/sovereignty_core/test_sia_import_graph.py -q --tb=short
+          pytest tests/test_mcp_authority_security.py tests/test_mcp_server_oidc_config.py tests/sovereignty_core/test_scar_bundle_verifier.py tests/sovereignty_core/test_sia_import_graph.py -q --tb=short
