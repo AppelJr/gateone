@@ -10,7 +10,6 @@ on:
       - "tests/sovereignty_core/test_scar_bundle_verifier.py"
       - "tests/sovereignty_core/test_sia_import_graph.py"
       - "tests/test_mcp_authority_security.py"
-      - "tests/test_mcp_authority_security.py"
       - ".github/workflows/scar-pqc-conformance.yml"
       - "pyproject.toml"
   pull_request:
