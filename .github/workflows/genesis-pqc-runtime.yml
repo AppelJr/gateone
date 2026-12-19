@@ -45,7 +45,18 @@ jobs:
       - name: Install pinned PQC runtime dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -c constraints/py312.txt -e ".[dev,pqc]"
+          pip install -c constraints/py312.txt ".[dev,pqc]" "build==1.2.2.post1"
+
+      - name: Build GateOne wheel before runtime and tests
+        run: |
+          set -Eeuo pipefail
+          python -m build --wheel
+          test -n "$(find dist -maxdepth 1 -type f -name '*.whl' -print -quit)"
+
+      - name: Install built wheel
+        run: |
+          set -Eeuo pipefail
+          python -m pip install --no-deps --force-reinstall dist/*.whl
 
       - name: Verify ML-DSA-87 backend
         run: |

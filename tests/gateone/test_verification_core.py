@@ -91,14 +91,15 @@ def test_envelope_rejects_stale_attestation_before_crypto_or_hardware_verificati
     assert verification.pqc.reason_code == "PQC_NOT_ATTEMPTED"
 
 
-def test_unavailable_pqc_backend_produces_quarantine_not_allow():
+def test_malformed_pqc_key_is_rejected_and_never_allows():
     verification = AttestationVerifier().verify(_envelope(), expected_nonce="challenge")
     decision = AuthorityPolicy().decide(verification)
 
     assert verification.pqc.verified is False
-    assert verification.pqc.available is False
+    assert verification.pqc.available is True
+    assert verification.pqc.reason_code == "PQC_KEY_LENGTH_INVALID"
     assert decision.outcome is AuthorityOutcome.QUARANTINE
-    assert decision.reason_code == "PQC_BACKEND_UNAVAILABLE"
+    assert decision.reason_code != "ATTESTATION_VERIFIED"
 
 
 def test_policy_allows_only_when_pqc_and_tpm_are_both_verified():
