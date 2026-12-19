@@ -97,8 +97,6 @@ class SovereignMCPServer:
             return self._result(request_id, {"tools": self.authority_adapter.tools()})
         if method == "tools/call":
             params = request.get("params", {})
-            if not isinstance(params, dict):
-                return self._error(request_id, -32602, "Invalid tool parameters")
             try:
                 tool_result = self.authority_adapter.call_tool(request_id, params)
             except ValueError as error:
