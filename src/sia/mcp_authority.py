@@ -211,6 +211,20 @@ class MCPAuthorityAdapter:
             else None
         )
         self._capability_verifier = capability_verifier or _DenyAllCapabilityVerifier()
+        if authority is not None:
+            gate = getattr(authority, "_authority_gate", None)
+            active_identity_verifier = getattr(gate, "_identity_verifier", None)
+            active_capability_verifier = getattr(gate, "_capability_verifier", None)
+            if (
+                self._identity_verifier is None
+                or active_identity_verifier is not self._identity_verifier
+                or capability_verifier is None
+                or active_capability_verifier is not capability_verifier
+            ):
+                raise ValueError(
+                    "Injected authority must use this adapter's configured OIDC identity "
+                    "verifier and the exact explicitly supplied capability verifier"
+                )
         self.authority = authority or self._build_default_authority(
             self._identity_verifier, self._capability_verifier
         )
