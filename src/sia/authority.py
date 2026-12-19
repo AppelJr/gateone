@@ -27,6 +27,8 @@ from sia.authority_gate import (
     AuthorizationDecision,
     DefaultAuthorityGate,
     IdentityContext,
+    IdentityVerifier,
+    CapabilityVerifier,
     OperationRequest,
 )
 from sia.context.request_context import RequestContext
@@ -66,6 +68,9 @@ class SovereignAuthority:
         self,
         owner_id: str,
         policy: dict[str, Any] | None = None,
+        *,
+        identity_verifier: IdentityVerifier | None = None,
+        capability_verifier: CapabilityVerifier | None = None,
     ) -> None:
         self._owner_id = owner_id
         self._initialized = False
@@ -90,8 +95,8 @@ class SovereignAuthority:
         )
         self._memory_firewall = DefaultMemoryFirewall()
         self._authority_gate = DefaultAuthorityGate(
-            identity_verifier=self._identity,
-            capability_verifier=CapabilityAdapter(),
+            identity_verifier=identity_verifier or self._identity,
+            capability_verifier=capability_verifier or CapabilityAdapter(),
             policy=PolicyAdapter(self._policy),
             evidence=self._authority_evidence,
         )
