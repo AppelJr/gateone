@@ -9,6 +9,7 @@ from typing import Any
 
 from sia.audit.recorder import AuditRecorder
 from sia.authority_gate import (
+    AuthorizationDecision,
     CapabilityVerification,
     CapabilityVerifier,
     IdentityContext,
@@ -270,15 +271,24 @@ class MCPAuthorityAdapter:
         return {"name": name, "description": description, "inputSchema": schema}
 
     def call_tool(self, request_id: Any, params: dict[str, Any]) -> MCPCallResult:
+        safe_request_id = (
+            request_id
+            if isinstance(request_id, (str, int)) and len(str(request_id)) <= 128
+            else "invalid-request-id"
+        )
+        if not isinstance(params, dict):
+            return self._record_invalid_request(safe_request_id, "invalid_params_object")
         name = params.get("name")
         arguments = params.get("arguments", {})
-        if not isinstance(name, str) or not isinstance(arguments, dict):
-            raise ValueError("Tool name and arguments must be valid")
+        if not isinstance(name, str) or not name or len(name) > 128:
+            return self._record_invalid_request(safe_request_id, "invalid_tool_name")
+        if not isinstance(arguments, dict):
+            return self._record_invalid_request(safe_request_id, "invalid_tool_arguments")
         allowed_arguments = self._TOOL_ARGUMENTS.get(name)
         if allowed_arguments is None:
-            raise ValueError(f"Unknown tool: {name}")
+            return self._record_invalid_request(safe_request_id, "unknown_tool")
         if set(arguments) - allowed_arguments:
-            raise ValueError("Unsupported tool arguments")
+            return self._record_invalid_request(safe_request_id, "unsupported_tool_arguments")
         if name == "sovereignty_status":
             return MCPCallResult(
                 {
@@ -323,7 +333,7 @@ class MCPAuthorityAdapter:
         decision = self.authority.authorize_operation(request)
         if not decision.allowed:
             denial = self._decision_payload(
-                request_id=request_id,
+                request_id=safe_request_id,
                 request=request,
                 decision=decision,
                 result="denied",
@@ -369,6 +379,54 @@ class MCPAuthorityAdapter:
         if tool_name == "workspace_repo_status":
             return "."
         return str(arguments.get("path", ".") or ".")
+
+    def _record_invalid_request(self, request_id: Any, reason_code: str) -> MCPCallResult:
+        """Persist a minimal denial receipt before returning malformed-request errors."""
+        request = OperationRequest(
+            operation="MCP_INVALID_REQUEST",
+            identity=None,
+            capability=None,
+            requester_id="",
+            resource_id=".",
+            metadata={"validation_error": reason_code},
+        )
+        gate = getattr(self.authority, "_authority_gate", None)
+        policy = getattr(gate, "_policy", None)
+        policy_hash = getattr(policy, "policy_hash", "unknown")
+        decision = AuthorizationDecision(
+            allowed=False,
+            operation="MCP_INVALID_REQUEST",
+            reason_code="MCP_REQUEST_INVALID",
+            reason=reason_code,
+            capability_id=None,
+            policy_hash=policy_hash,
+        )
+        evidence = getattr(self.authority, "_authority_evidence", None)
+        if evidence is None:
+            raise RuntimeError("MCP denial evidence backend is unavailable; refusing request")
+        sequence = evidence.record_decision(request, decision)
+        decision = AuthorizationDecision(
+            allowed=False,
+            operation=decision.operation,
+            reason_code=decision.reason_code,
+            reason=decision.reason,
+            capability_id=None,
+            policy_hash=decision.policy_hash,
+            evidence_sequence=sequence,
+        )
+        payload = self._decision_payload(
+            request_id=request_id,
+            request=request,
+            decision=decision,
+            result="denied",
+            failure_reason=reason_code,
+        )
+        self.audit_recorder.record_mcp_operation(
+            actor_id="anonymous",
+            event_type="mcp.operation",
+            payload=payload,
+        )
+        return MCPCallResult(payload, is_error=True)
 
     def _authenticate_identity(self, token: Any | None) -> IdentityContext | None:
         # Invalid or unconfigured credentials become anonymous denials so the
