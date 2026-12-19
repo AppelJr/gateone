@@ -349,7 +349,7 @@ class MCPAuthorityAdapter:
             payload = self.workspace_executor.execute(name, arguments)
         except (OSError, UnicodeDecodeError, ValueError) as error:
             failure = self._decision_payload(
-                request_id=request_id,
+                request_id=safe_request_id,
                 request=request,
                 decision=decision,
                 result="error",
@@ -366,7 +366,7 @@ class MCPAuthorityAdapter:
             actor_id=request.requester_id or "anonymous",
             event_type="mcp.operation",
             payload=self._decision_payload(
-                request_id=request_id,
+                request_id=safe_request_id,
                 request=request,
                 decision=decision,
                 result="success",
