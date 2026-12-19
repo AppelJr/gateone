@@ -192,3 +192,28 @@ def test_valid_oidc_identity_without_pqc_capability_is_denied_and_audited(tmp_pa
     assert result.payload["result"] == "denied"
     assert token not in json.dumps(result.payload)
     adapter.authority.verify_ledger()
+
+
+
+def test_invalid_oidc_token_is_denied_and_audited_without_token_disclosure(tmp_path: Path) -> None:
+    _, jwks = _signed_oidc_fixture()
+    adapter = MCPAuthorityAdapter(
+        workspace=tmp_path,
+        mode="test",
+        oidc_issuer="https://issuer.example",
+        oidc_audience="gateone-mcp",
+        oidc_jwks=jwks,
+    )
+    token = "malformed.untrusted.token"
+    result = adapter.call_tool(
+        "request-invalid-oidc",
+        {
+            "name": "workspace_read",
+            "arguments": {"path": "README.md"},
+            "identity_token": token,
+        },
+    )
+    assert result.is_error is True
+    assert result.payload["decision"] == "OIDC_IDENTITY_MISSING"
+    assert token not in json.dumps(result.payload)
+    adapter.authority.verify_ledger()
