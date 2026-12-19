@@ -309,7 +309,19 @@ class MCPAuthorityAdapter:
                     "mode": self.mode,
                     "workspace": str(self.workspace),
                     "network": "disabled by this MCP server",
-                    "credentials": "not accepted, stored, or transmitted",
+                    "identity": (
+                        "OIDC ES256 verification configured"
+                        if self._identity_verifier is not None
+                        else "OIDC not configured; protected operations deny"
+                    ),
+                    "capabilities": (
+                        "deny; ML-DSA-87 plus Ed25519 verifier not configured"
+                        if isinstance(self._capability_verifier, _DenyAllCapabilityVerifier)
+                        else "delegated to configured capability verifier"
+                    ),
+                    "credential_handling": (
+                        "access tokens are verified in memory and excluded from audit evidence"
+                    ),
                 }
             )
 
