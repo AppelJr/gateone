@@ -14,6 +14,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from blake3 import blake3
+
 from sia.authorization_receipt import verify_gate_authorization_receipt_claims
 from sia.production_trust import ProductionTrustStore
 
@@ -26,6 +28,8 @@ ALLOWED_AUDIENCES = frozenset({
 })
 REQUIRED_INPUT_FIELDS = frozenset({
     "receipt",
+    "task_envelope",
+    "task_payload",
     "expected_task_id",
     "expected_task_digest",
     "expected_capability_id",
@@ -58,6 +62,52 @@ def _runtime_ready(path_value: str | None) -> bool:
     )
 
 
+
+def _digest(value: Any) -> str:
+    canonical = json.dumps(
+        value,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+        allow_nan=False,
+    ).encode("utf-8")
+    return blake3(canonical).hexdigest(length=64)
+
+
+def _verify_envelope_and_payload(
+    envelope: Any,
+    task_payload: Any,
+    *,
+    expected_task_id: str,
+    expected_task_digest: str,
+) -> bool:
+    required = {
+        "schema_version", "hash_algorithm", "signature_algorithm", "envelope_id",
+        "ts", "actor", "intent", "target", "constraints", "parent_hash",
+        "approval_id", "signature_b64", "digest",
+    }
+    if not isinstance(envelope, dict) or set(envelope) != required:
+        return False
+    if envelope["schema_version"] != "sovereignty.genesis.task-envelope.v3":
+        return False
+    if envelope["hash_algorithm"] != "BLAKE3-512" or envelope["signature_algorithm"] != "ML-DSA-87":
+        return False
+    if envelope["envelope_id"] != expected_task_id or envelope["digest"] != expected_task_digest:
+        return False
+    if not isinstance(envelope["constraints"], dict) or not isinstance(task_payload, dict):
+        return False
+    unsigned = {key: envelope[key] for key in required if key not in {"signature_b64", "digest"}}
+    if _digest(unsigned) != expected_task_digest:
+        return False
+    payload_digest = envelope["constraints"].get("payload_digest")
+    if not isinstance(payload_digest, str) or len(payload_digest) != 128:
+        return False
+    try:
+        bytes.fromhex(payload_digest)
+    except ValueError:
+        return False
+    return _digest(task_payload) == payload_digest
+
 def main() -> int:
     raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
     if len(raw) > MAX_INPUT_BYTES:
@@ -70,6 +120,8 @@ def main() -> int:
         return _emit(False, reason_code="INPUT_SCHEMA_INVALID")
 
     receipt = request["receipt"]
+    task_envelope = request["task_envelope"]
+    task_payload = request["task_payload"]
     task_id = request["expected_task_id"]
     task_digest = request["expected_task_digest"]
     capability_id = request["expected_capability_id"]
@@ -88,6 +140,13 @@ def main() -> int:
         return _emit(False, reason_code="CAPABILITY_INVALID")
     if audience not in ALLOWED_AUDIENCES:
         return _emit(False, reason_code="AUDIENCE_NOT_ALLOWED")
+    if not _verify_envelope_and_payload(
+        task_envelope,
+        task_payload,
+        expected_task_id=task_id,
+        expected_task_digest=task_digest,
+    ):
+        return _emit(False, reason_code="TASK_ENVELOPE_OR_PAYLOAD_BINDING_INVALID")
 
     public_key_b64 = os.environ.get("GATEONE_MLDSA87_PUBLIC_KEY_B64", "")
     trust_db_value = os.environ.get("GATEONE_TRUST_DB_PATH", "")
@@ -115,6 +174,13 @@ def main() -> int:
     )
     if claims is None or claims.get("signature_verified") is not True:
         return _emit(False, reason_code="GATEONE_RECEIPT_INVALID")
+    if claims.get("identity_id") != task_envelope.get("actor"):
+        return _emit(False, reason_code="GATEONE_IDENTITY_BINDING_INVALID")
+    expected_scopes = task_envelope["constraints"].get("scope")
+    if not isinstance(expected_scopes, list) or not expected_scopes:
+        return _emit(False, reason_code="TASK_SCOPE_BINDING_INVALID")
+    if claims.get("scopes") != sorted(set(expected_scopes)):
+        return _emit(False, reason_code="GATEONE_SCOPE_BINDING_INVALID")
 
     try:
         trust_store = ProductionTrustStore(trust_db)
