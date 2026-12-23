@@ -2,23 +2,29 @@ name: SCAR ML-DSA-87 Dual-Signature Conformance
 
 on:
   push:
-    branches: ["main", "/**"]
+    branches: ["main", "GPT", "**"]
     paths:
       - "src/gateone/verifier/pqc.py"
       - "src/sia/**"
+      - "mcp_server.py"
       - "src/sovereignty_core/audit/**"
       - "tests/sovereignty_core/test_scar_bundle_verifier.py"
       - "tests/sovereignty_core/test_sia_import_graph.py"
+      - "tests/test_mcp_authority_security.py"
+      - "tests/test_mcp_server_oidc_config.py"
       - ".github/workflows/scar-pqc-conformance.yml"
       - "pyproject.toml"
   pull_request:
-    branches: ["main", "/**"]
+    branches: ["main", "GPT", "**"]
     paths:
       - "src/gateone/verifier/pqc.py"
       - "src/sia/**"
+      - "mcp_server.py"
       - "src/sovereignty_core/audit/**"
       - "tests/sovereignty_core/test_scar_bundle_verifier.py"
       - "tests/sovereignty_core/test_sia_import_graph.py"
+      - "tests/test_mcp_authority_security.py"
+      - "tests/test_mcp_server_oidc_config.py"
       - ".github/workflows/scar-pqc-conformance.yml"
       - "pyproject.toml"
   workflow_dispatch:
@@ -41,6 +47,8 @@ jobs:
       - name: Install real liboqs ML-DSA backend and project tests
         run: |
           python -m pip install --upgrade pip
+          python -m pip install build
+          python -m build --sdist --wheel
           python -m pip install -e ".[dev,pqc]"
       - name: Prove ML-DSA-87 provider is available
         run: |
@@ -55,6 +63,6 @@ jobs:
               assert not signer.verify(message + b"-tampered", signature, public_key)
           print("REAL_ML_DSA_87_PROVIDER=PASS")
           PY
-      - name: Run SCAR and SIA import-graph conformance tests
+      - name: Run MCP, SCAR and SIA authority conformance tests
         run: |
-          pytest tests/sovereignty_core/test_scar_bundle_verifier.py tests/sovereignty_core/test_sia_import_graph.py -q --tb=short
+          pytest tests/test_mcp_authority_security.py tests/test_mcp_server_oidc_config.py tests/sovereignty_core/test_scar_bundle_verifier.py tests/sovereignty_core/test_sia_import_graph.py -q --tb=short
