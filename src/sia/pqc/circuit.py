@@ -19,7 +19,11 @@ class ProviderUnavailable(RuntimeError):
 
 
 def manifest_path() -> Path:
-    return Path(__file__).resolve().parents[3] / "integration" / "pqc-circuit" / "manifest.json"
+    repository_manifest = Path(__file__).resolve().parents[3] / "integration" / "pqc-circuit" / "manifest.json"
+    packaged_manifest = Path(__file__).with_name("manifest.json")
+    if repository_manifest.is_file():
+        return repository_manifest
+    return packaged_manifest
 
 
 def load_manifest(path: str | Path | None = None) -> dict[str, Any]:

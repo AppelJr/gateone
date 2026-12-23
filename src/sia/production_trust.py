@@ -86,6 +86,15 @@ class ProductionTrustStore:
                     digest TEXT NOT NULL CHECK(length(digest)=128),
                     consumed_at TEXT NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS consumed_receipts_v2(
+                    authorization_id TEXT NOT NULL,
+                    audience TEXT NOT NULL,
+                    task_id TEXT NOT NULL,
+                    task_digest TEXT NOT NULL CHECK(length(task_digest)=128),
+                    expires_at TEXT NOT NULL,
+                    consumed_at TEXT NOT NULL,
+                    PRIMARY KEY(authorization_id, audience)
+                );
                 CREATE TABLE IF NOT EXISTS denial_events_v3(
                     sequence INTEGER PRIMARY KEY AUTOINCREMENT,
                     created_at TEXT NOT NULL,
@@ -227,6 +236,53 @@ class ProductionTrustStore:
         except sqlite3.IntegrityError:
             return False
         except (ValueError, sqlite3.Error):
+            return False
+
+    def consume_authorization_receipt(
+        self,
+        *,
+        authorization_id: str,
+        audience: str,
+        task_id: str,
+        task_digest: str,
+        expires_at: str,
+        now: datetime | None = None,
+    ) -> bool:
+        """Atomically consume one verified receipt per authorization/audience."""
+        if not all(isinstance(value, str) and value.strip() for value in (
+            authorization_id, audience, task_id, expires_at
+        )):
+            return False
+        try:
+            self._require_digest(task_digest, "task_digest")
+            expiry = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
+            current = now or datetime.now(timezone.utc)
+            if expiry.tzinfo is None or current.tzinfo is None:
+                return False
+            if expiry.astimezone(timezone.utc) <= current.astimezone(timezone.utc):
+                return False
+            consumed_at = current.astimezone(timezone.utc).isoformat()
+            with self._connection() as db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute(
+                    """INSERT INTO consumed_receipts_v2(
+                           authorization_id,audience,task_id,task_digest,expires_at,consumed_at
+                       ) VALUES(?,?,?,?,?,?)""",
+                    (authorization_id, audience, task_id, task_digest, expires_at, consumed_at),
+                )
+                db.execute("COMMIT")
+            return True
+        except sqlite3.IntegrityError:
+            self.record_denial({
+                "event": "gate.authorization.receipt_replay",
+                "envelope_id": task_id,
+                "envelope_digest": task_digest,
+                "actor": audience,
+                "target": authorization_id,
+                "reason": "authorization_id already consumed for audience",
+            })
+            return False
+        except (ValueError, TypeError, sqlite3.Error):
             return False
 
     def record_denial(self, event: Mapping[str, Any]) -> None:

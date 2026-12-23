@@ -53,7 +53,19 @@ class MLDSA87Verifier:
             )
 
         try:
+            if not isinstance(payload, bytes):
+                return PQCVerification(
+                    verified=False, available=True,
+                    reason_code="PQC_PAYLOAD_INVALID",
+                    reason="ML-DSA-87 payload must be bytes.",
+                )
             with oqs.Signature(self.algorithm) as verifier:
+                if len(public_key) != verifier.details["length_public_key"] or len(signature) != verifier.details["length_signature"]:
+                    return PQCVerification(
+                        verified=False, available=True,
+                        reason_code="PQC_KEY_LENGTH_INVALID",
+                        reason="ML-DSA-87 public key or signature length is invalid.",
+                    )
                 verified = verifier.verify(payload, signature, public_key)
         except Exception as exc:
             return PQCVerification(
