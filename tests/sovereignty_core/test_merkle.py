@@ -282,4 +282,11 @@ def test_audit_ledger_bridge_proof_verifies():
 
 def test_tree_algorithm_field():
     tree = build_merkle_from_scarlog(_scarlog(2))
+    assert tree.algorithm == "BLAKE3-512"
+
+
+def test_legacy_sha3_merkle_profile_remains_verifiable():
+    tree = build_merkle_from_scarlog(_scarlog(3), algorithm="SHA3-512")
     assert tree.algorithm == "SHA3-512"
+    for index in range(len(tree.leaves)):
+        assert verify_merkle_proof(generate_proof(tree, index)) is True

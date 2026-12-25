@@ -190,6 +190,12 @@ class RootOfTrust:
         return self._backend
 
     @property
+    def algorithm(self) -> str:
+        """Return the actual signing algorithm of the configured backend."""
+
+        return self._backend.algorithm
+
+    @property
     def identity(self) -> DeviceIdentity:
         """Return the public device identity."""
 
