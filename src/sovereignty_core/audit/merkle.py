@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from hashlib import sha3_512
+
+from blake3 import blake3
 from typing import TYPE_CHECKING, Any
 
 from sia.utils.canonical import canonical_bytes
@@ -48,6 +50,7 @@ class MerkleProof:
     leaf_hash: str
     siblings: list[tuple[str, str]]
     root: str
+    algorithm: str = "BLAKE3-512"
 
 
 @dataclass(frozen=True)
@@ -64,7 +67,7 @@ class MerkleTree:
     root: str
     leaves: list[str]
     levels: list[list[str]]
-    algorithm: str = "SHA3-512"
+    algorithm: str = "BLAKE3-512"
 
 
 # ── Canonicalization ─────────────────────────────────────────────────────────
@@ -83,26 +86,35 @@ def canonicalize(entry: dict[str, Any]) -> bytes:
 # ── Hashing primitives ───────────────────────────────────────────────────────
 
 
-def hash_entry(entry: dict[str, Any]) -> str:
-    """Hash one SCAR entry dict to a hex string."""
-    return sha3_512(canonicalize(entry)).hexdigest()
+def _hash_bytes(payload: bytes, algorithm: str) -> str:
+    if algorithm == "BLAKE3-512":
+        return blake3(payload).hexdigest(length=64)
+    if algorithm == "SHA3-512":
+        return sha3_512(payload).hexdigest()
+    raise MerkleError(f"Unsupported Merkle hash profile: {algorithm}")
 
 
-def hash_pair(left: str, right: str) -> str:
+def hash_entry(entry: dict[str, Any], algorithm: str = "BLAKE3-512") -> str:
+    """Hash one SCAR entry using the explicitly selected profile."""
+    return _hash_bytes(canonicalize(entry), algorithm)
+
+
+def hash_pair(
+    left: str, right: str, algorithm: str = "BLAKE3-512"
+) -> str:
     """
-    Combine two Merkle node hashes into a parent hash.
+    Combine two Merkle node hashes under the selected hash profile.
 
-    The sibling hashes are concatenated as UTF-8 hex strings before
-    hashing, matching standard binary Merkle conventions.
+    The sibling hashes are concatenated as UTF-8 hex strings before hashing.
     """
     payload = f"{left}{right}".encode("utf-8")
-    return sha3_512(payload).hexdigest()
+    return _hash_bytes(payload, algorithm)
 
 
 # ── Tree construction ────────────────────────────────────────────────────────
 
 
-def _build_merkle_levels(leaves: list[str]) -> list[list[str]]:
+def _build_merkle_levels(leaves: list[str], algorithm: str) -> list[list[str]]:
     """
     Build all Merkle tree levels from a list of leaf hashes.
 
@@ -118,7 +130,7 @@ def _build_merkle_levels(leaves: list[str]) -> list[list[str]]:
         if len(current) % 2:
             current.append(current[-1])
         next_level = [
-            hash_pair(current[i], current[i + 1])
+            hash_pair(current[i], current[i + 1], algorithm)
             for i in range(0, len(current), 2)
         ]
         levels.append(next_level)
@@ -129,6 +141,7 @@ def _build_merkle_levels(leaves: list[str]) -> list[list[str]]:
 
 def build_merkle_from_scarlog(
     scarlog: list[dict[str, Any]],
+    algorithm: str = "BLAKE3-512",
 ) -> MerkleTree:
     """
     Build a Merkle tree from an append-only SCAR log.
@@ -171,13 +184,14 @@ def build_merkle_from_scarlog(
     if not scarlog:
         raise MerkleError("SCAR log is empty")
 
-    leaves = [hash_entry(entry) for entry in scarlog]
-    levels = _build_merkle_levels(leaves)
+    leaves = [hash_entry(entry, algorithm) for entry in scarlog]
+    levels = _build_merkle_levels(leaves, algorithm)
 
     return MerkleTree(
         root=levels[-1][0],
         leaves=leaves,
         levels=levels,
+        algorithm=algorithm,
     )
 
 
@@ -244,6 +258,7 @@ def generate_proof(tree: MerkleTree, index: int) -> MerkleProof:
         leaf_hash=tree.leaves[index],
         siblings=siblings,
         root=tree.root,
+        algorithm=tree.algorithm,
     )
 
 
@@ -264,9 +279,9 @@ def verify_merkle_proof(proof: MerkleProof) -> bool:
 
     for direction, sibling in proof.siblings:
         if direction == "RIGHT":
-            current = hash_pair(current, sibling)
+            current = hash_pair(current, sibling, proof.algorithm)
         elif direction == "LEFT":
-            current = hash_pair(sibling, current)
+            current = hash_pair(sibling, current, proof.algorithm)
         else:
             raise MerkleError(f"Unknown proof direction: {direction!r}")
 
