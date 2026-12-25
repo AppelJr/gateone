@@ -41,7 +41,7 @@ class MerkleProof:
     """
     Inclusion proof for a single SCAR log leaf.
 
-    ``leaf_hash``  — SHA3-512 hex of the leaf entry.
+    ``leaf_hash``  — 512-bit hex digest under the proof's declared algorithm.
     ``siblings``   — ordered list of (direction, sibling_hash) pairs
                      walking from the leaf up to the root.
     ``root``       — expected Merkle root after applying the proof path.
@@ -61,7 +61,7 @@ class MerkleTree:
     ``root``      — single hex string representing the Merkle root.
     ``leaves``    — ordered list of leaf hashes (one per SCAR entry).
     ``levels``    — complete tree: levels[0] == leaves, levels[-1] == [root].
-    ``algorithm`` — hash algorithm identifier; reserved for PQC upgrade.
+    ``algorithm`` — explicit BLAKE3-512 profile or recognized legacy SHA3-512 profile.
     """
 
     root: str
@@ -153,7 +153,7 @@ def build_merkle_from_scarlog(
             "timestamp": "2026-07-14T02:24:00Z",
             "event": "MEMORY_APPEND",
             "actor": "device_key_id",
-            "payload_hash": "<sha3-512-hex>",
+            "payload_hash": "<blake3-512-hex>",
             "signature": "<hex>"
         }
 
@@ -169,7 +169,7 @@ def build_merkle_from_scarlog(
 
     SCAR LOG
        |
-       | SHA3-512 (canonical JSON)
+       | BLAKE3-512 (canonical JSON; SHA3-512 only for explicit legacy verification)
        v
     Leaf Hashes
        |
