@@ -1,5 +1,5 @@
 """
-Device-signed, append-only SCAR audit ledger for the SAMA foundation.
+Root-of-trust-signed, append-only SCAR audit ledger for the SAMA foundation.
 
 This module owns SCAR event definitions, ledger integrity, attestations, and
 Merkle integration. It does not own persistent storage, private keys, provider
@@ -51,7 +51,7 @@ class SCARActor(StrEnum):
 
 @dataclass(frozen=True)
 class SCAREvent:
-    """A single device-signed and hash-chained SCAR event."""
+    """A root-of-trust-signed and hash-chained SCAR event."""
 
     sequence: int
     event_id: str
@@ -133,11 +133,16 @@ class SCARAttestation:
 
 
 class SCARLedger:
-    """In-memory sovereign audit ledger bound to one human identity and device."""
+    """SCAR event ledger bound to one human identity and root of trust."""
 
     def __init__(self, *, identity_id: str, root_of_trust: RootOfTrust) -> None:
         if not identity_id:
             raise ValueError("SCAR ledger requires a human identity_id")
+        if _production_mode_enabled():
+            if self.__class__ is SCARLedger:
+                raise SCARLedgerError("PERSISTENT_SCAR_LEDGER_REQUIRED")
+            if not root_of_trust.identity.hardware_backed:
+                raise SCARLedgerError("HARDWARE_BACKED_ROOT_REQUIRED")
         self._identity_id = identity_id
         self._root_of_trust = root_of_trust
         self._events: list[SCAREvent] = []
