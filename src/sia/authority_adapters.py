@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -10,6 +11,7 @@ from sia.memory.models import MemoryRecord
 from sia.security.authority_policy import AuthorityPolicy
 from sia.utils.hashing import hash_object
 from sovereignty_core.audit.scar import SCARActor, SCARLedger
+from sovereignty_core.audit.persistent_scar import PersistentSCARLedger
 from sovereignty_core.identity.identity import DeviceBinding, HumanIdentity
 from sovereignty_core.identity.root_of_trust import RootOfTrust, SoftwareTrustBackend
 from sovereignty_core.permissions.capability import CapabilityToken
@@ -18,6 +20,13 @@ from sovereignty_core.vault.memory_chain import (
     MemoryClassification,
     MemoryProvenance,
 )
+
+def _production_mode() -> bool:
+    return any(
+        os.environ.get(name, "").strip().lower() in {"production", "prod"}
+        for name in ("SOVEREIGNTY_ENV", "GATEONE_ENV", "ENVIRONMENT")
+    )
+
 
 from .authority_gate import (
     AuthorizedContextPacket,
@@ -79,6 +88,10 @@ class IdentityAdapter(IdentityVerifier):
             return False, "INVALID_IDENTITY", "Identity context is not verified"
         if identity.identity_id != self.owner_identity.identity_id:
             return False, "INVALID_IDENTITY", "Identity does not match authority owner"
+        if identity.hardware_backed != self.root_of_trust.identity.hardware_backed:
+            return False, "IDENTITY_HARDWARE_ASSERTION_MISMATCH", "Identity hardware assertion does not match the configured trust backend"
+        if _production_mode() and not self.root_of_trust.identity.hardware_backed:
+            return False, "HARDWARE_BACKED_IDENTITY_REQUIRED", "Production requires a hardware-backed root of trust"
         if identity.device_id is None or not self.owner_identity.is_device_trusted(
             identity.device_id
         ):
@@ -251,8 +264,26 @@ class PolicyAdapter(Policy):
 
 
 class EvidenceLedgerAdapter(Evidence):
-    def __init__(self, *, identity_id: str, root_of_trust: RootOfTrust) -> None:
-        self._ledger = SCARLedger(identity_id=identity_id, root_of_trust=root_of_trust)
+    def __init__(
+        self,
+        *,
+        identity_id: str,
+        root_of_trust: RootOfTrust,
+        storage_path: str | None = None,
+    ) -> None:
+        production = _production_mode()
+        if production and not storage_path:
+            raise RuntimeError("PERSISTENT_SCAR_PATH_REQUIRED")
+        if production and not root_of_trust.identity.hardware_backed:
+            raise RuntimeError("HARDWARE_BACKED_ROOT_REQUIRED")
+        if storage_path:
+            self._ledger = PersistentSCARLedger(
+                identity_id=identity_id,
+                root_of_trust=root_of_trust,
+                storage_path=storage_path,
+            )
+        else:
+            self._ledger = SCARLedger(identity_id=identity_id, root_of_trust=root_of_trust)
         self._signing_algorithm = root_of_trust.backend.algorithm
         self._dev_mode = not root_of_trust.identity.hardware_backed
         if self._dev_mode:
