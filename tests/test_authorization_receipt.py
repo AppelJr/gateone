@@ -90,6 +90,8 @@ def test_v2_receipt_schema_and_ml_dsa_verification():
         assert claims["provenance_sequence"] == 12
         assert claims["task_digest"] == _task_digest()
         assert claims["capability"] == "cap-read"
+        assert claims["hash_algorithm"] == "BLAKE3-512"
+        assert claims["signature_algorithm"] == "ML-DSA-87"
 
 
 def test_receipt_rejects_task_digest_capability_audience_and_signature_tampering():
@@ -143,18 +145,3 @@ def test_verifier_rejects_short_public_key_without_fallback():
     assert result.verified is False
     assert result.reason_code == "PQC_KEY_LENGTH_INVALID"
 
-
-
-def test_verified_claims_preserve_verified_hash_and_signature_profiles():
-    receipt, public_key = _issued_receipt()
-    claims = verify_gate_authorization_receipt_claims(
-        receipt,
-        public_key_b64=public_key,
-        expected_task_id=receipt["task_id"],
-        expected_task_digest=receipt["task_digest"],
-        expected_capability_id=receipt["capability_id"],
-        expected_audience="devassist420",
-    )
-    assert claims is not None
-    assert claims["hash_algorithm"] == "BLAKE3-512"
-    assert claims["signature_algorithm"] == "ML-DSA-87"
