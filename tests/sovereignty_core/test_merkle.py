@@ -289,7 +289,7 @@ def test_tree_algorithm_field():
 def test_hash_entry_uses_domain_separated_blake3_512():
     entry = _entry(7)
     expected = blake3(
-        b"SOVEREIGNTY-SCAR-MERKLE-LEAF-V1\\x00" + canonicalize(entry)
+        b"SOVEREIGNTY-SCAR-MERKLE-LEAF-V1\x00" + canonicalize(entry)
     ).hexdigest(length=64)
     assert hash_entry(entry) == expected
 
@@ -298,7 +298,7 @@ def test_hash_pair_uses_domain_separated_raw_blake3_digests():
     left = "a" * 128
     right = "b" * 128
     expected = blake3(
-        b"SOVEREIGNTY-SCAR-MERKLE-NODE-V1\\x00"
+        b"SOVEREIGNTY-SCAR-MERKLE-NODE-V1\x00"
         + bytes.fromhex(left)
         + bytes.fromhex(right)
     ).hexdigest(length=64)
