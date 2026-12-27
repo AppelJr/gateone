@@ -5,7 +5,11 @@ from __future__ import annotations
 from dataclasses import replace
 
 import pytest
+from blake3 import blake3
+from hashlib import sha3_512
 
+from sovereignty_core.audit.scar import BLAKE3_HASH_PROFILE, SHA3_HASH_PROFILE, SCAR_EVENT_HASH_DOMAIN, SCAREvent
+from sia.utils.canonical import canonical_bytes
 from sovereignty_core.audit.ledger import (
     GENESIS_EVENT_HASH,
     SCARActor,
@@ -67,7 +71,7 @@ def test_integrity_detects_broken_event_chain():
     ledger = _ledger()
     ledger.append_event("FIRST", actor=SCARActor.HUMAN)
     second = ledger.append_event("SECOND", actor=SCARActor.HUMAN)
-    ledger._events[1] = replace(second, previous_event_hash="f" * 64)
+    ledger._events[1] = replace(second, previous_event_hash="f" * 128)
 
     assert ledger.verify_integrity() is False
 
@@ -89,6 +93,7 @@ def test_record_memory_change_references_block_hash_without_plaintext():
 
     assert event.actor is SCARActor.HUMAN
     assert event.memory_hash == block.block_hash
+    assert event.metadata["memory_hash_profile"] == BLAKE3_HASH_PROFILE
     assert "sensitive" not in event.metadata
     assert ledger.verify_integrity() is True
 
@@ -139,7 +144,7 @@ def test_provider_access_carries_capability_and_memory_hash():
     ledger = _ledger()
     token = _token()
 
-    event = ledger.record_provider_access(token, memory_hash="a" * 64)
+    event = ledger.record_provider_access(token, memory_hash="a" * 128)
 
     assert event.actor is SCARActor.PROVIDER
     assert event.capability_id == token.token_id
@@ -247,3 +252,57 @@ def test_event_metadata_is_immutable_and_export_is_detached():
     with pytest.raises(TypeError):
         event.metadata["nested"]["value"] = "tampered"
     assert event.to_dict()["metadata"]["nested"]["value"] == "original"
+
+
+def test_new_scar_event_hash_uses_domain_separated_blake3_512():
+    ledger = _ledger()
+    event = ledger.append_event("BLAKE3_PROFILE_CHECK", actor=SCARActor.HUMAN)
+    expected = blake3(
+        SCAR_EVENT_HASH_DOMAIN
+        + canonical_bytes({**event.signing_document(), "signature": event.signature})
+    ).hexdigest(length=64)
+    assert event.hash_profile == BLAKE3_HASH_PROFILE
+    assert event.event_hash == expected
+
+
+def test_legacy_sha3_event_remains_verifiable_before_blaKE3_append():
+    root = _trust()
+    ledger = SCARLedger(identity_id="human-1", root_of_trust=root)
+    legacy_document = {
+        "sequence": 0,
+        "event_id": "legacy-event-0001",
+        "event_type": "LEGACY_SHA3_EVENT",
+        "timestamp": "2026-12-26T00:00:00Z",
+        "identity_id": "human-1",
+        "actor": SCARActor.HUMAN.value,
+        "capability_id": None,
+        "memory_hash": None,
+        "previous_event_hash": GENESIS_EVENT_HASH,
+        "metadata": {},
+    }
+    signature = root.sign(canonical_bytes(legacy_document)).signature
+    legacy_hash = sha3_512(
+        canonical_bytes({**legacy_document, "signature": signature})
+    ).hexdigest()
+    legacy_event = SCAREvent(
+        sequence=0,
+        event_id=legacy_document["event_id"],
+        event_type=legacy_document["event_type"],
+        timestamp=legacy_document["timestamp"],
+        identity_id="human-1",
+        actor=SCARActor.HUMAN,
+        capability_id=None,
+        memory_hash=None,
+        previous_event_hash=GENESIS_EVENT_HASH,
+        signature=signature,
+        event_hash=legacy_hash,
+        metadata={},
+        hash_profile=SHA3_HASH_PROFILE,
+    )
+    ledger._events.append(legacy_event)
+    assert ledger.verify_integrity() is True
+
+    current = ledger.append_event("BLAKE3_AFTER_LEGACY", actor=SCARActor.DEVICE)
+    assert current.hash_profile == BLAKE3_HASH_PROFILE
+    assert current.previous_event_hash == legacy_hash
+    assert ledger.verify_integrity() is True
