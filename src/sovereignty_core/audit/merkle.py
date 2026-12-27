@@ -14,7 +14,6 @@ Responsibilities:
 Non-responsibilities:
     - signing keys
     - storage backend
-    - PQC implementation  (integration point reserved in MerkleTree.algorithm)
     - log transport
 """
 
