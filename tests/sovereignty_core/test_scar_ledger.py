@@ -162,6 +162,7 @@ def test_merkle_attestation_binds_current_identity_device_and_root():
     attestation = ledger.attest_merkle_root(created_at="2026-07-14T00:00:00Z")
 
     assert attestation.root_hash == ledger.get_merkle_root().root
+    assert attestation.algorithm == "BLAKE3-512"
     assert attestation.entry_count == 2
     assert attestation.version == 1
     assert attestation.signature_algorithm == "Ed25519"
@@ -268,7 +269,7 @@ def test_new_scar_event_hash_uses_domain_separated_blake3_512():
     assert event.event_hash == expected
 
 
-def test_legacy_sha3_event_remains_verifiable_before_blaKE3_append():
+def test_legacy_sha3_event_remains_verifiable_before_blake3_append():
     root = _trust()
     ledger = SCARLedger(identity_id="human-1", root_of_trust=root)
     legacy_document = {
