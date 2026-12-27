@@ -126,3 +126,13 @@ def test_legacy_sha3_journal_is_preserved_and_new_appends_use_blake3(tmp_path):
         BLAKE3_HASH_PROFILE,
     ]
     assert path.read_bytes().startswith(legacy_line)
+
+
+def test_production_persistent_scar_rejects_software_root(monkeypatch, tmp_path):
+    monkeypatch.setenv("SOVEREIGNTY_ENV", "production")
+    with pytest.raises(SCARLedgerError, match="HARDWARE_BACKED_ROOT_REQUIRED"):
+        PersistentSCARLedger(
+            identity_id="human-1",
+            root_of_trust=_root(),
+            storage_path=tmp_path / "production-scar.jsonl",
+        )
