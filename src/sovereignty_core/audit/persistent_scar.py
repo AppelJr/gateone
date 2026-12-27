@@ -32,7 +32,7 @@ _LEGACY_REQUIRED_FIELDS = {
     "actor", "capability_id", "memory_hash", "previous_event_hash",
     "metadata", "signature", "event_hash",
 }
-_BLAKE3_REQUIRED_FIELDS = _LEGACY_REQUIRED_FIELDS | {"hash_profile"}
+_BLAKE3_REQUIRED_FIELDS = _LEGACY_REQUIRED_FIELDS | {"hash_profile", "signature_algorithm"}
 _MAX_RECORD_BYTES = 1_048_576
 
 
@@ -162,6 +162,11 @@ class PersistentSCARLedger(SCARLedger):
                     signature=document["signature"],
                     event_hash=document["event_hash"],
                     hash_profile=hash_profile,
+                    signature_algorithm=(
+                        document["signature_algorithm"]
+                        if hash_profile == BLAKE3_HASH_PROFILE
+                        else self._root_of_trust.backend.algorithm
+                    ),
                 )
             except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
                 raise SCARLedgerError(
