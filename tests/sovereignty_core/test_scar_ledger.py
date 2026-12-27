@@ -266,6 +266,7 @@ def test_new_scar_event_hash_uses_domain_separated_blake3_512():
         + canonical_bytes({**event.signing_document(), "signature": event.signature})
     ).hexdigest(length=64)
     assert event.hash_profile == BLAKE3_HASH_PROFILE
+    assert event.signature_algorithm == "Ed25519"
     assert event.event_hash == expected
 
 
