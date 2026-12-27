@@ -198,9 +198,11 @@ class SCARLedger:
             "metadata": deepcopy(metadata or {}),
             "hash_profile": BLAKE3_HASH_PROFILE,
         }
+        signing_document["signature_algorithm"] = self._root_of_trust.backend.algorithm
         signed = self._root_of_trust.sign(canonical_bytes(signing_document))
+        if signed.algorithm != signing_document["signature_algorithm"]:
+            raise SCARLedgerError("SCAR signer algorithm changed during event signing")
         signature = signed.signature
-        signing_document["signature_algorithm"] = signed.algorithm
         event_hash = _hash_event(signing_document, signature, BLAKE3_HASH_PROFILE)
         event = SCAREvent(
             sequence=sequence,
