@@ -13,6 +13,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import StrEnum
+import os
 from hashlib import sha3_512
 from blake3 import blake3
 from typing import Any
