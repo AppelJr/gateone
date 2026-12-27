@@ -57,3 +57,65 @@ def test_boundary_list_for_model(sa):
     result = sa.registry.list_for_model("model:target")
     assert len(result) == 2
     assert all(r.model_id == "model:target" for r in result)
+
+
+def test_production_rejects_software_backed_identity(monkeypatch):
+    from sia.authority_adapters import IdentityAdapter
+
+    monkeypatch.setenv("SOVEREIGNTY_ENV", "production")
+    adapter = IdentityAdapter.create("user:production")
+    verified, code, _ = adapter.verify_identity(adapter.identity_context())
+    assert verified is False
+    assert code == "HARDWARE_BACKED_IDENTITY_REQUIRED"
+
+
+def test_production_requires_persistent_scar_and_hardware_root(monkeypatch, tmp_path):
+    monkeypatch.setenv("SOVEREIGNTY_ENV", "production")
+    with pytest.raises(RuntimeError, match="PERSISTENT_SCAR_PATH_REQUIRED"):
+        SovereignAuthority(owner_id="user:production")
+
+    with pytest.raises(RuntimeError, match="HARDWARE_BACKED_ROOT_REQUIRED"):
+        SovereignAuthority(
+            owner_id="user:production",
+            persistent_scar_path=str(tmp_path / "scar.jsonl"),
+        )
+
+
+def test_evidence_adapter_persists_signed_scar_events(tmp_path):
+    from sovereignty_core.identity.root_of_trust import RootOfTrust, SoftwareTrustBackend
+    from sia.authority_adapters import EvidenceLedgerAdapter
+    from sia.authority_gate import OperationRequest, IdentityContext, AuthorizationDecision
+
+    root = RootOfTrust(SoftwareTrustBackend(b"stable-test-root-secret-for-scar"))
+    path = tmp_path / "persistent-scar.jsonl"
+    evidence = EvidenceLedgerAdapter(
+        identity_id="user:test",
+        root_of_trust=root,
+        storage_path=str(path),
+    )
+    request = OperationRequest(
+        operation="CALL_PROVIDER",
+        identity=IdentityContext(
+            identity_id="user:test",
+            device_id=root.identity.identity_id,
+            verified=True,
+            hardware_backed=False,
+        ),
+        requester_id="user:test",
+        resource_id="provider:xai.grok",
+        model_id="grok-test",
+        provider_id="xai.grok",
+    )
+    decision = AuthorizationDecision(
+        allowed=True,
+        operation="CALL_PROVIDER",
+        reason_code="AUTHORIZED",
+        reason="Owner policy accepted the request",
+        capability_id="capability:test",
+        policy_hash="blake3-512:" + ("a" * 128),
+        audit_required=True,
+    )
+    evidence.record_decision(request, decision)
+    assert path.is_file()
+    assert evidence.verify_chain() is True
+    assert len(evidence.ledger.events) == 1
