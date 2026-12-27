@@ -21,15 +21,18 @@ from sovereignty_core.audit.scar import (
     SCARLedger,
     SCARLedgerError,
     SCAREvent,
+    BLAKE3_HASH_PROFILE,
+    SHA3_HASH_PROFILE,
 )
 from sovereignty_core.identity.root_of_trust import RootOfTrust
 
 
-_REQUIRED_FIELDS = {
+_LEGACY_REQUIRED_FIELDS = {
     "sequence", "event_id", "event_type", "timestamp", "identity_id",
     "actor", "capability_id", "memory_hash", "previous_event_hash",
     "metadata", "signature", "event_hash",
 }
+_BLAKE3_REQUIRED_FIELDS = _LEGACY_REQUIRED_FIELDS | {"hash_profile"}
 _MAX_RECORD_BYTES = 1_048_576
 
 
@@ -134,8 +137,15 @@ class PersistentSCARLedger(SCARLedger):
                 document = json.loads(
                     line.decode("utf-8"), object_pairs_hook=_unique_object
                 )
-                if not isinstance(document, dict) or set(document) != _REQUIRED_FIELDS:
-                    raise ValueError("record fields do not match the SCAR event schema")
+                if not isinstance(document, dict):
+                    raise ValueError("record is not a SCAR event object")
+                fields = set(document)
+                if fields == _LEGACY_REQUIRED_FIELDS:
+                    hash_profile = SHA3_HASH_PROFILE
+                elif fields == _BLAKE3_REQUIRED_FIELDS and document.get("hash_profile") == BLAKE3_HASH_PROFILE:
+                    hash_profile = BLAKE3_HASH_PROFILE
+                else:
+                    raise ValueError("record fields or hash profile do not match a supported SCAR schema")
                 if canonical_bytes(document) != line:
                     raise ValueError("record is not canonical JSON")
                 event = SCAREvent(
@@ -151,6 +161,7 @@ class PersistentSCARLedger(SCARLedger):
                     metadata=document["metadata"],
                     signature=document["signature"],
                     event_hash=document["event_hash"],
+                    hash_profile=hash_profile,
                 )
             except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
                 raise SCARLedgerError(
