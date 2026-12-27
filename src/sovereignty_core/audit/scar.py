@@ -316,6 +316,7 @@ class SCARLedger:
         if (
             attestation.identity_id != self.identity_id
             or attestation.device_id != self.device_id
+            or attestation.signature_algorithm != self._root_of_trust.backend.algorithm
         ):
             return False
         if not self._root_of_trust.verify_signature(
