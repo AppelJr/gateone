@@ -67,6 +67,7 @@ class SCAREvent:
     event_hash: str
     metadata: Mapping[str, Any] = field(default_factory=dict)
     hash_profile: str = BLAKE3_HASH_PROFILE
+    signature_algorithm: str = "Ed25519"
 
     def __post_init__(self) -> None:
         """Detach and freeze metadata so signed event state cannot be mutated."""
@@ -88,6 +89,7 @@ class SCAREvent:
         }
         if self.hash_profile == BLAKE3_HASH_PROFILE:
             document["hash_profile"] = self.hash_profile
+            document["signature_algorithm"] = self.signature_algorithm
         elif self.hash_profile != SHA3_HASH_PROFILE:
             raise SCARLedgerError(f"Unsupported SCAR hash profile: {self.hash_profile}")
         return document
@@ -196,9 +198,9 @@ class SCARLedger:
             "metadata": deepcopy(metadata or {}),
             "hash_profile": BLAKE3_HASH_PROFILE,
         }
-        signature = self._root_of_trust.sign(
-            canonical_bytes(signing_document)
-        ).signature
+        signed = self._root_of_trust.sign(canonical_bytes(signing_document))
+        signature = signed.signature
+        signing_document["signature_algorithm"] = signed.algorithm
         event_hash = _hash_event(signing_document, signature, BLAKE3_HASH_PROFILE)
         event = SCAREvent(
             sequence=sequence,
@@ -214,6 +216,7 @@ class SCARLedger:
             signature=signature,
             event_hash=event_hash,
             hash_profile=BLAKE3_HASH_PROFILE,
+            signature_algorithm=signed.algorithm,
         )
         self._events.append(event)
         return event
@@ -345,6 +348,8 @@ class SCARLedger:
             if not self._root_of_trust.verify_signature(
                 canonical_bytes(document), event.signature
             ):
+                return False
+            if event.signature_algorithm != self._root_of_trust.backend.algorithm:
                 return False
             if event.event_hash != _hash_event(document, event.signature, event.hash_profile):
                 return False
