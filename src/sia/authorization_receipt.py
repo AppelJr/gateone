@@ -241,6 +241,8 @@ def verify_gate_authorization_receipt_claims(
         return None
     return {
         "signature_verified": True,
+        "hash_algorithm": receipt["hash_algorithm"],
+        "signature_algorithm": receipt["signature_algorithm"],
         "issuer": receipt["issuer"],
         "decision": "ALLOW",
         "task_id": receipt["task_id"],
