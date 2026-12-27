@@ -49,7 +49,7 @@ def _token() -> CapabilityToken:
     )
 
 
-def test_append_event_is_device_signed_and_chained():
+def test_append_event_is_root_of_trust_signed_and_chained():
     ledger = _ledger()
     first = ledger.append_event("IDENTITY_CREATED", actor=SCARActor.HUMAN)
     second = ledger.append_event("DEVICE_BOUND", actor=SCARActor.DEVICE)
