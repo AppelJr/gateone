@@ -103,7 +103,7 @@ def test_legacy_sha3_journal_is_preserved_and_new_appends_use_blake3(tmp_path):
         "signature": signature,
         "event_hash": legacy_hash,
     }
-    legacy_line = canonical_bytes(legacy_record) + b"\\n"
+    legacy_line = canonical_bytes(legacy_record) + b"\n"
     path.write_bytes(legacy_line)
 
     ledger = PersistentSCARLedger(
