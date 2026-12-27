@@ -186,6 +186,7 @@ def test_attestation_rejects_tampered_signature():
     attestation = ledger.attest_merkle_root()
 
     assert ledger.verify_attestation(replace(attestation, signature="0" * 64)) is False
+    assert ledger.verify_attestation(replace(attestation, signature_algorithm="ML-DSA-87")) is False
 
 
 def test_empty_ledger_cannot_get_merkle_root():
