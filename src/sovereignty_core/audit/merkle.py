@@ -20,11 +20,14 @@ Non-responsibilities:
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from hashlib import sha3_512
+from dataclasses import dataclass
+from blake3 import blake3
 from typing import TYPE_CHECKING, Any
 
 from sia.utils.canonical import canonical_bytes
+
+MERKLE_LEAF_DOMAIN = b"SOVEREIGNTY-SCAR-MERKLE-LEAF-V1\\x00"
+MERKLE_NODE_DOMAIN = b"SOVEREIGNTY-SCAR-MERKLE-NODE-V1\\x00"
 
 if TYPE_CHECKING:
     from sia.audit.ledger import AuditLedger, LedgerEntry
@@ -39,7 +42,7 @@ class MerkleProof:
     """
     Inclusion proof for a single SCAR log leaf.
 
-    ``leaf_hash``  — SHA3-512 hex of the leaf entry.
+    ``leaf_hash``  — BLAKE3-512 hex of the leaf entry.
     ``siblings``   — ordered list of (direction, sibling_hash) pairs
                      walking from the leaf up to the root.
     ``root``       — expected Merkle root after applying the proof path.
@@ -58,13 +61,13 @@ class MerkleTree:
     ``root``      — single hex string representing the Merkle root.
     ``leaves``    — ordered list of leaf hashes (one per SCAR entry).
     ``levels``    — complete tree: levels[0] == leaves, levels[-1] == [root].
-    ``algorithm`` — hash algorithm identifier; reserved for PQC upgrade.
+    ``algorithm`` — hash algorithm used for leaves and parent nodes.
     """
 
     root: str
     leaves: list[str]
     levels: list[list[str]]
-    algorithm: str = "SHA3-512"
+    algorithm: str = "BLAKE3-512"
 
 
 # ── Canonicalization ─────────────────────────────────────────────────────────
@@ -84,19 +87,25 @@ def canonicalize(entry: dict[str, Any]) -> bytes:
 
 
 def hash_entry(entry: dict[str, Any]) -> str:
-    """Hash one SCAR entry dict to a hex string."""
-    return sha3_512(canonicalize(entry)).hexdigest()
+    """Return a domain-separated BLAKE3-512 digest of one canonical SCAR entry."""
+    return blake3(MERKLE_LEAF_DOMAIN + canonicalize(entry)).hexdigest(length=64)
 
 
 def hash_pair(left: str, right: str) -> str:
     """
     Combine two Merkle node hashes into a parent hash.
 
-    The sibling hashes are concatenated as UTF-8 hex strings before
-    hashing, matching standard binary Merkle conventions.
+    The decoded 64-byte child digests are concatenated under a distinct
+    node domain before BLAKE3-512 hashing.
     """
-    payload = f"{left}{right}".encode("utf-8")
-    return sha3_512(payload).hexdigest()
+    try:
+        left_bytes = bytes.fromhex(left)
+        right_bytes = bytes.fromhex(right)
+    except ValueError as exc:
+        raise MerkleError("Merkle child hash is not valid hexadecimal") from exc
+    if len(left_bytes) != 64 or len(right_bytes) != 64:
+        raise MerkleError("BLAKE3-512 Merkle child hashes must be 64 bytes")
+    return blake3(MERKLE_NODE_DOMAIN + left_bytes + right_bytes).hexdigest(length=64)
 
 
 # ── Tree construction ────────────────────────────────────────────────────────
@@ -140,7 +149,7 @@ def build_merkle_from_scarlog(
             "timestamp": "2026-07-14T02:24:00Z",
             "event": "MEMORY_APPEND",
             "actor": "device_key_id",
-            "payload_hash": "<sha3-512-hex>",
+            "payload_hash": "<blake3-512-hex>",
             "signature": "<hex>"
         }
 
@@ -156,13 +165,13 @@ def build_merkle_from_scarlog(
 
     SCAR LOG
        |
-       | SHA3-512 (canonical JSON)
+       | BLAKE3-512 (domain-separated canonical JSON)
        v
     Leaf Hashes
        |
        | Merkle Reduction
        v
-    SCAR MERKLE ROOT
+    BLAKE3-512 SCAR MERKLE ROOT
        |
        | (signed by device identity key — caller responsibility)
        v
