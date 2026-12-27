@@ -26,8 +26,8 @@ from typing import TYPE_CHECKING, Any
 
 from sia.utils.canonical import canonical_bytes
 
-MERKLE_LEAF_DOMAIN = b"SOVEREIGNTY-SCAR-MERKLE-LEAF-V1\\x00"
-MERKLE_NODE_DOMAIN = b"SOVEREIGNTY-SCAR-MERKLE-NODE-V1\\x00"
+MERKLE_LEAF_DOMAIN = b"SOVEREIGNTY-SCAR-MERKLE-LEAF-V1\x00"
+MERKLE_NODE_DOMAIN = b"SOVEREIGNTY-SCAR-MERKLE-NODE-V1\x00"
 
 if TYPE_CHECKING:
     from sia.audit.ledger import AuditLedger, LedgerEntry
