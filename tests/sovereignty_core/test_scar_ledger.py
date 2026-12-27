@@ -327,7 +327,7 @@ def test_memory_chain_new_blocks_use_domain_separated_blake3_512():
     expected = blake3(
         MEMORY_BLOCK_HASH_DOMAIN
         + bytes.fromhex(chain.GENESIS_HASH)
-        + b"\\x00"
+        + b"\x00"
         + payload_bytes
     ).hexdigest(length=64)
     assert block.hash_profile == BLAKE3_HASH_PROFILE
