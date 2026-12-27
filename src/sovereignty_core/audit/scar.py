@@ -103,7 +103,7 @@ class SCAREvent:
 
 @dataclass(frozen=True)
 class SCARAttestation:
-    """A device signature binding an audit Merkle root to an identity and count."""
+    """A root-of-trust signature binding an audit Merkle root to an identity and count."""
 
     root_hash: str
     algorithm: str
@@ -291,7 +291,7 @@ class SCARLedger:
     def attest_merkle_root(
         self, *, created_at: str | None = None
     ) -> SCARAttestation:
-        """Create a device-signed attestation for the current Merkle root."""
+        """Create a root-of-trust-signed attestation for the current Merkle root."""
         tree = self.get_merkle_root()
         document = {
             "version": 1,
@@ -307,7 +307,7 @@ class SCARLedger:
         return SCARAttestation(**document, signature=signed.signature)
 
     def verify_attestation(self, attestation: SCARAttestation) -> bool:
-        """Verify that a root attestation belongs to this ledger and device."""
+        """Verify that a root attestation belongs to this ledger and configured trust root."""
         if (
             attestation.identity_id != self.identity_id
             or attestation.device_id != self.device_id
