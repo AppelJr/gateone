@@ -81,6 +81,9 @@ class MemoryChain:
     """In-memory append-only chain of tamper-evident memory blocks."""
 
     GENESIS_HASH = "0" * 128
+BLAKE3_HASH_PROFILE = "SOVEREIGNTY-BLAKE3-512-V1"
+SHA3_HASH_PROFILE = "SOVEREIGNTY-SHA3-512-V1"
+MEMORY_BLOCK_HASH_DOMAIN = b"SOVEREIGNTY-MEMORY-BLOCK-V1\\x00"
 
     def __init__(self, blocks: list[MemoryBlock] | None = None) -> None:
         self._blocks = list(blocks or [])
