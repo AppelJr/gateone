@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import json
 
 import pytest
 from blake3 import blake3
@@ -22,8 +23,10 @@ from sovereignty_core.identity.root_of_trust import RootOfTrust, SoftwareTrustBa
 from sovereignty_core.permissions.capability import CapabilityScope, CapabilityToken
 from sovereignty_core.vault.memory_chain import (
     MemoryChain,
+    MemoryBlock,
     MemoryClassification,
     MemoryProvenance,
+    MEMORY_BLOCK_HASH_DOMAIN,
 )
 
 
@@ -306,3 +309,79 @@ def test_legacy_sha3_event_remains_verifiable_before_blaKE3_append():
     assert current.hash_profile == BLAKE3_HASH_PROFILE
     assert current.previous_event_hash == legacy_hash
     assert ledger.verify_integrity() is True
+
+
+def test_memory_chain_new_blocks_use_domain_separated_blake3_512():
+    chain = MemoryChain()
+    block = chain.append(
+        classification=MemoryClassification.USER_CONFIRMED,
+        content={"value": "owner-confirmed"},
+        provenance=MemoryProvenance(
+            owner_identity="human-1",
+            source_type="human",
+            source_id="human-1",
+        ),
+        created_at=123,
+    )
+    payload_bytes = canonical_bytes(block.payload())
+    expected = blake3(
+        MEMORY_BLOCK_HASH_DOMAIN
+        + bytes.fromhex(chain.GENESIS_HASH)
+        + b"\\x00"
+        + payload_bytes
+    ).hexdigest(length=64)
+    assert block.hash_profile == BLAKE3_HASH_PROFILE
+    assert block.block_hash == expected
+    assert len(block.block_hash) == 128
+    assert chain.validate() is True
+
+
+def test_memory_chain_preserves_explicit_legacy_sha3_blocks():
+    provenance = MemoryProvenance(
+        owner_identity="human-1",
+        source_type="human",
+        source_id="human-1",
+    )
+    legacy_payload = {
+        "block_id": "legacy-block-0001",
+        "index": 0,
+        "previous_hash": MemoryChain.GENESIS_HASH,
+        "classification": MemoryClassification.USER_CONFIRMED.value,
+        "content": "legacy memory",
+        "provenance": provenance.to_dict(),
+        "created_at": 123,
+        "metadata": {},
+    }
+    legacy_bytes = json.dumps(
+        legacy_payload,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    ).encode("utf-8")
+    legacy_hash = sha3_512(
+        MemoryChain.GENESIS_HASH.encode("utf-8") + legacy_bytes
+    ).hexdigest()
+    legacy_block = MemoryBlock(
+        block_id="legacy-block-0001",
+        index=0,
+        previous_hash=MemoryChain.GENESIS_HASH,
+        block_hash=legacy_hash,
+        classification=MemoryClassification.USER_CONFIRMED,
+        content="legacy memory",
+        provenance=provenance,
+        created_at=123,
+        metadata={},
+        hash_profile=SHA3_HASH_PROFILE,
+    )
+    chain = MemoryChain([legacy_block])
+    assert chain.validate() is True
+
+    current = chain.append(
+        classification=MemoryClassification.USER_CONFIRMED,
+        content="new BLAKE3 memory",
+        provenance=provenance,
+        created_at=124,
+    )
+    assert current.previous_hash == legacy_hash
+    assert current.hash_profile == BLAKE3_HASH_PROFILE
+    assert chain.validate() is True
