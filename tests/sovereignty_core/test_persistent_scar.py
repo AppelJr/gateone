@@ -115,6 +115,7 @@ def test_legacy_sha3_journal_is_preserved_and_new_appends_use_blake3(tmp_path):
 
     current = ledger.append_event("BLAKE3_AFTER_LEGACY", actor=SCARActor.DEVICE)
     assert current.hash_profile == BLAKE3_HASH_PROFILE
+    assert current.signature_algorithm == "Ed25519"
     assert current.previous_event_hash == legacy_hash
 
     reopened = PersistentSCARLedger(
