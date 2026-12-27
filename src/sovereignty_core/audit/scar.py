@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import StrEnum
 from hashlib import sha3_512
+from blake3 import blake3
 from typing import Any
 from types import MappingProxyType
 from uuid import uuid4
@@ -31,6 +32,9 @@ from sovereignty_core.vault.memory_chain import MemoryBlock
 
 
 GENESIS_EVENT_HASH = "0" * 128
+BLAKE3_HASH_PROFILE = "SOVEREIGNTY-BLAKE3-512-V1"
+SHA3_HASH_PROFILE = "SOVEREIGNTY-SHA3-512-V1"
+SCAR_EVENT_HASH_DOMAIN = b"SOVEREIGNTY-SCAR-EVENT-V1\\x00"
 
 
 class SCARLedgerError(RuntimeError):
@@ -61,6 +65,7 @@ class SCAREvent:
     signature: str
     event_hash: str
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    hash_profile: str = BLAKE3_HASH_PROFILE
 
     def __post_init__(self) -> None:
         """Detach and freeze metadata so signed event state cannot be mutated."""
@@ -68,7 +73,7 @@ class SCAREvent:
 
     def signing_document(self) -> dict[str, Any]:
         """Return the canonical event document protected by the signature."""
-        return {
+        document = {
             "sequence": self.sequence,
             "event_id": self.event_id,
             "event_type": self.event_type,
@@ -80,6 +85,11 @@ class SCAREvent:
             "previous_event_hash": self.previous_event_hash,
             "metadata": _thaw(self.metadata),
         }
+        if self.hash_profile == BLAKE3_HASH_PROFILE:
+            document["hash_profile"] = self.hash_profile
+        elif self.hash_profile != SHA3_HASH_PROFILE:
+            raise SCARLedgerError(f"Unsupported SCAR hash profile: {self.hash_profile}")
+        return document
 
     def to_dict(self) -> dict[str, Any]:
         """Return the complete serializable SCAR evidence record."""
@@ -102,7 +112,7 @@ class SCARAttestation:
     device_id: str
     signature: str
     version: int = 1
-    signature_algorithm: str = "ML-DSA-87"
+    signature_algorithm: str = "Ed25519"
 
     def signing_document(self) -> dict[str, Any]:
         """Return the canonical attestation document protected by the signature."""
@@ -178,11 +188,12 @@ class SCARLedger:
             "memory_hash": memory_hash,
             "previous_event_hash": previous_event_hash,
             "metadata": deepcopy(metadata or {}),
+            "hash_profile": BLAKE3_HASH_PROFILE,
         }
         signature = self._root_of_trust.sign(
             canonical_bytes(signing_document)
         ).signature
-        event_hash = _hash_event(signing_document, signature)
+        event_hash = _hash_event(signing_document, signature, BLAKE3_HASH_PROFILE)
         event = SCAREvent(
             sequence=sequence,
             event_id=signing_document["event_id"],
@@ -196,6 +207,7 @@ class SCARLedger:
             metadata=signing_document["metadata"],
             signature=signature,
             event_hash=event_hash,
+            hash_profile=BLAKE3_HASH_PROFILE,
         )
         self._events.append(event)
         return event
@@ -217,6 +229,7 @@ class SCARLedger:
                 "block_id": memory_block.block_id,
                 "classification": memory_block.classification.value,
                 "memory_index": memory_block.index,
+                "memory_hash_profile": memory_block.hash_profile,
             },
         )
 
@@ -277,7 +290,7 @@ class SCARLedger:
         document = {
             "version": 1,
             "algorithm": tree.algorithm,
-            "signature_algorithm": "ML-DSA-87",
+            "signature_algorithm": self._root_of_trust.backend.algorithm,
             "root_hash": tree.root,
             "entry_count": len(tree.leaves),
             "created_at": created_at or _utc_timestamp(),
@@ -285,10 +298,7 @@ class SCARLedger:
             "device_id": self.device_id,
         }
         signed = self._root_of_trust.sign(canonical_bytes(document))
-        document["signature_algorithm"] = signed.algorithm
-        signed = self._root_of_trust.sign(canonical_bytes(document))
-        signature = signed.signature
-        return SCARAttestation(**document, signature=signature)
+        return SCARAttestation(**document, signature=signed.signature)
 
     def verify_attestation(self, attestation: SCARAttestation) -> bool:
         """Verify that a root attestation belongs to this ledger and device."""
@@ -330,7 +340,7 @@ class SCARLedger:
                 canonical_bytes(document), event.signature
             ):
                 return False
-            if event.event_hash != _hash_event(document, event.signature):
+            if event.event_hash != _hash_event(document, event.signature, event.hash_profile):
                 return False
             expected_previous_hash = event.event_hash
         return True
@@ -372,9 +382,18 @@ def _utc_timestamp() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def _hash_event(document: dict[str, Any], signature: str) -> str:
-    """Hash a complete signed SCAR event for append-chain linkage."""
-    return sha3_512(canonical_bytes({**document, "signature": signature})).hexdigest()
+def _hash_event(
+    document: dict[str, Any],
+    signature: str,
+    hash_profile: str = BLAKE3_HASH_PROFILE,
+) -> str:
+    """Hash a signed SCAR event using its explicit, versioned hash profile."""
+    payload = canonical_bytes({**document, "signature": signature})
+    if hash_profile == BLAKE3_HASH_PROFILE:
+        return blake3(SCAR_EVENT_HASH_DOMAIN + payload).hexdigest(length=64)
+    if hash_profile == SHA3_HASH_PROFILE:
+        return sha3_512(payload).hexdigest()
+    raise SCARLedgerError(f"Unsupported SCAR hash profile: {hash_profile}")
 
 
 def _freeze(value: Any) -> Any:
