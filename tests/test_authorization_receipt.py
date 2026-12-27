@@ -142,3 +142,19 @@ def test_verifier_rejects_short_public_key_without_fallback():
     assert result.available is True
     assert result.verified is False
     assert result.reason_code == "PQC_KEY_LENGTH_INVALID"
+
+
+
+def test_verified_claims_preserve_verified_hash_and_signature_profiles():
+    receipt, public_key = _issued_receipt()
+    claims = verify_gate_authorization_receipt_claims(
+        receipt,
+        public_key_b64=public_key,
+        expected_task_id=receipt["task_id"],
+        expected_task_digest=receipt["task_digest"],
+        expected_capability_id=receipt["capability_id"],
+        expected_audience="devassist420",
+    )
+    assert claims is not None
+    assert claims["hash_algorithm"] == "BLAKE3-512"
+    assert claims["signature_algorithm"] == "ML-DSA-87"
