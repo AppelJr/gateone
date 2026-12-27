@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import pytest
+from hashlib import sha3_512
+from sia.utils.canonical import canonical_bytes
 
 from sovereignty_core.audit.persistent_scar import PersistentSCARLedger
-from sovereignty_core.audit.scar import SCARActor, SCARLedgerError
+from sovereignty_core.audit.scar import SCARActor, SCARLedgerError, SHA3_HASH_PROFILE, BLAKE3_HASH_PROFILE
 from sovereignty_core.identity.root_of_trust import RootOfTrust, SoftwareTrustBackend
 
 
@@ -75,3 +77,52 @@ def test_provider_event_without_capability_is_rejected_before_persist(tmp_path):
         ledger.append_event("PROVIDER_CALL", actor=SCARActor.PROVIDER)
     assert ledger.events == ()
     assert ledger.storage_path.read_bytes() == b"" if ledger.storage_path.exists() else True
+
+
+def test_legacy_sha3_journal_is_preserved_and_new_appends_use_blake3(tmp_path):
+    root = _root()
+    path = tmp_path / "scar.jsonl"
+    legacy_document = {
+        "sequence": 0,
+        "event_id": "legacy-event-0001",
+        "event_type": "LEGACY_SHA3_EVENT",
+        "timestamp": "2026-12-26T00:00:00Z",
+        "identity_id": "human-1",
+        "actor": "HUMAN",
+        "capability_id": None,
+        "memory_hash": None,
+        "previous_event_hash": "0" * 128,
+        "metadata": {},
+    }
+    signature = root.sign(canonical_bytes(legacy_document)).signature
+    legacy_hash = sha3_512(
+        canonical_bytes({**legacy_document, "signature": signature})
+    ).hexdigest()
+    legacy_record = {
+        **legacy_document,
+        "signature": signature,
+        "event_hash": legacy_hash,
+    }
+    legacy_line = canonical_bytes(legacy_record) + b"\\n"
+    path.write_bytes(legacy_line)
+
+    ledger = PersistentSCARLedger(
+        identity_id="human-1", root_of_trust=root, storage_path=path
+    )
+    assert ledger.verify_integrity() is True
+    assert ledger.events[0].hash_profile == SHA3_HASH_PROFILE
+    assert ledger.events[0].event_hash == legacy_hash
+
+    current = ledger.append_event("BLAKE3_AFTER_LEGACY", actor=SCARActor.DEVICE)
+    assert current.hash_profile == BLAKE3_HASH_PROFILE
+    assert current.previous_event_hash == legacy_hash
+
+    reopened = PersistentSCARLedger(
+        identity_id="human-1", root_of_trust=root, storage_path=path
+    )
+    assert reopened.verify_integrity() is True
+    assert [event.hash_profile for event in reopened.events] == [
+        SHA3_HASH_PROFILE,
+        BLAKE3_HASH_PROFILE,
+    ]
+    assert path.read_bytes().startswith(legacy_line)
