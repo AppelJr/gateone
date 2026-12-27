@@ -18,6 +18,7 @@ from blake3 import blake3
 
 from sia.authorization_receipt import verify_gate_authorization_receipt_claims
 from sia.production_trust import ProductionTrustStore
+from gateone.verifier.pqc import MLDSA87Verifier
 
 MAX_INPUT_BYTES = 131_072
 ALLOWED_AUDIENCES = frozenset({
@@ -102,11 +103,36 @@ def _verify_envelope_and_payload(
     payload_digest = envelope["constraints"].get("payload_digest")
     if not isinstance(payload_digest, str) or len(payload_digest) != 128:
         return False
+    if not isinstance(envelope["signature_b64"], str) or not envelope["signature_b64"].strip():
+        return False
     try:
         bytes.fromhex(payload_digest)
     except ValueError:
         return False
     return _digest(task_payload) == payload_digest
+
+def _verify_genesis_signature(
+    envelope: dict[str, Any],
+    *,
+    expected_task_digest: str,
+    public_key_b64: str,
+) -> str | None:
+    if not public_key_b64:
+        return "GENESIS_VERIFIER_NOT_CONFIGURED"
+    try:
+        result = MLDSA87Verifier().verify(
+            payload=bytes.fromhex(expected_task_digest),
+            signature_b64=envelope["signature_b64"],
+            public_key_b64=public_key_b64,
+        )
+    except (ValueError, TypeError, KeyError):
+        return "GENESIS_ENVELOPE_SIGNATURE_INVALID"
+    if result.available is not True:
+        return "GENESIS_VERIFIER_UNAVAILABLE"
+    if result.verified is not True:
+        return "GENESIS_ENVELOPE_SIGNATURE_INVALID"
+    return None
+
 
 def main() -> int:
     raw = sys.stdin.buffer.read(MAX_INPUT_BYTES + 1)
@@ -147,6 +173,14 @@ def main() -> int:
         expected_task_digest=task_digest,
     ):
         return _emit(False, reason_code="TASK_ENVELOPE_OR_PAYLOAD_BINDING_INVALID")
+    genesis_public_key_b64 = os.environ.get("GENESIS_MLDSA87_PUBLIC_KEY_B64", "")
+    genesis_error = _verify_genesis_signature(
+        task_envelope,
+        expected_task_digest=task_digest,
+        public_key_b64=genesis_public_key_b64,
+    )
+    if genesis_error:
+        return _emit(False, reason_code=genesis_error)
 
     public_key_b64 = os.environ.get("GATEONE_MLDSA87_PUBLIC_KEY_B64", "")
     trust_db_value = os.environ.get("GATEONE_TRUST_DB_PATH", "")
