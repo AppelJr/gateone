@@ -1,5 +1,5 @@
 """
-Device-signed, append-only SCAR audit ledger for the SAMA foundation.
+Root-of-trust-signed, append-only SCAR audit ledger for the SAMA foundation.
 
 This module owns SCAR event definitions, ledger integrity, attestations, and
 Merkle integration. It does not own persistent storage, private keys, provider
@@ -13,6 +13,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import StrEnum
+import os
 from hashlib import sha3_512
 
 from blake3 import blake3
@@ -33,6 +34,17 @@ from sovereignty_core.vault.memory_chain import MemoryBlock
 
 
 GENESIS_EVENT_HASH = "0" * 128
+BLAKE3_HASH_PROFILE = "SOVEREIGNTY-BLAKE3-512-V1"
+SHA3_HASH_PROFILE = "SOVEREIGNTY-SHA3-512-V1"
+SCAR_EVENT_HASH_DOMAIN = b"SOVEREIGNTY-SCAR-EVENT-V1\x00"
+
+
+def _production_mode_enabled() -> bool:
+    """Match the GateOne production gate across all supported environment selectors."""
+    return any(
+        os.environ.get(name, "").strip().lower() in {"production", "prod"}
+        for name in ("SOVEREIGNTY_ENV", "GATEONE_ENV", "ENVIRONMENT")
+    )
 
 
 class SCARLedgerError(RuntimeError):
@@ -49,7 +61,7 @@ class SCARActor(StrEnum):
 
 @dataclass(frozen=True)
 class SCAREvent:
-    """A single device-signed and hash-chained SCAR event."""
+    """A root-of-trust-signed and hash-chained SCAR event."""
 
     sequence: int
     event_id: str
@@ -102,7 +114,7 @@ class SCAREvent:
 
 @dataclass(frozen=True)
 class SCARAttestation:
-    """A device signature binding an audit Merkle root to an identity and count."""
+    """A root-of-trust signature binding an audit Merkle root to an identity and count."""
 
     root_hash: str
     algorithm: str
@@ -133,11 +145,16 @@ class SCARAttestation:
 
 
 class SCARLedger:
-    """In-memory sovereign audit ledger bound to one human identity and device."""
+    """SCAR event ledger bound to one human identity and root of trust."""
 
     def __init__(self, *, identity_id: str, root_of_trust: RootOfTrust) -> None:
         if not identity_id:
             raise ValueError("SCAR ledger requires a human identity_id")
+        if _production_mode_enabled():
+            if self.__class__ is SCARLedger:
+                raise SCARLedgerError("PERSISTENT_SCAR_LEDGER_REQUIRED")
+            if not root_of_trust.identity.hardware_backed:
+                raise SCARLedgerError("HARDWARE_BACKED_ROOT_REQUIRED")
         self._identity_id = identity_id
         self._root_of_trust = root_of_trust
         self._events: list[SCAREvent] = []
@@ -229,6 +246,7 @@ class SCARLedger:
                 "block_id": memory_block.block_id,
                 "classification": memory_block.classification.value,
                 "memory_index": memory_block.index,
+                "memory_hash_profile": memory_block.hash_profile,
             },
         )
 
@@ -302,10 +320,11 @@ class SCARLedger:
         return SCARAttestation(**document, signature=signed.signature)
 
     def verify_attestation(self, attestation: SCARAttestation) -> bool:
-        """Verify that a root attestation belongs to this ledger and device."""
+        """Verify that a root attestation belongs to this ledger and configured trust root."""
         if (
             attestation.identity_id != self.identity_id
             or attestation.device_id != self.device_id
+            or attestation.signature_algorithm != self._root_of_trust.backend.algorithm
         ):
             return False
         if not self._root_of_trust.verify_signature(

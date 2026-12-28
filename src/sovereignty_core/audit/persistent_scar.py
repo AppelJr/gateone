@@ -21,6 +21,8 @@ from sovereignty_core.audit.scar import (
     SCARLedger,
     SCARLedgerError,
     SCAREvent,
+    BLAKE3_HASH_PROFILE,
+    SHA3_HASH_PROFILE,
 )
 from sovereignty_core.identity.root_of_trust import RootOfTrust
 

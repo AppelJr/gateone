@@ -145,3 +145,4 @@ def test_verifier_rejects_short_public_key_without_fallback():
     assert result.available is True
     assert result.verified is False
     assert result.reason_code == "PQC_KEY_LENGTH_INVALID"
+

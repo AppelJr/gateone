@@ -15,6 +15,7 @@ Covers:
 from __future__ import annotations
 
 import pytest
+from blake3 import blake3
 
 from sia.audit.ledger import AuditLedger
 from sovereignty_core.audit.merkle import (
@@ -38,7 +39,7 @@ def _entry(n: int) -> dict:
         "timestamp": f"2026-07-14T00:00:0{n}Z",
         "event": "MEMORY_APPEND",
         "actor": f"device_key_{n}",
-        "payload_hash": "a" * 64,
+        "payload_hash": "a" * 128,
         "sequence": n,
     }
 
@@ -251,7 +252,7 @@ def test_proof_out_of_range_raises():
 
 def test_build_from_audit_ledger_matches_dict_path():
     ledger = AuditLedger()
-    ledger.append("scar.memory_append", {"payload_hash": "a" * 64}, actor_id="device:1")
+    ledger.append("scar.memory_append", {"payload_hash": "a" * 128}, actor_id="device:1")
     ledger.append("scar.delegation_issued", {"token_id": "tok-1"}, actor_id="device:1")
 
     tree_ledger = build_merkle_from_audit_ledger(ledger)

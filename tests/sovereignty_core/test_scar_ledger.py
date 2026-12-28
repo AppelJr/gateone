@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 from dataclasses import replace
+import json
 
 import pytest
+from blake3 import blake3
+from hashlib import sha3_512
 
+from sovereignty_core.audit.scar import BLAKE3_HASH_PROFILE, SHA3_HASH_PROFILE, SCAR_EVENT_HASH_DOMAIN, SCAREvent
+from sia.utils.canonical import canonical_bytes
 from sovereignty_core.audit.ledger import (
     GENESIS_EVENT_HASH,
     SCARActor,
@@ -18,8 +23,10 @@ from sovereignty_core.identity.root_of_trust import RootOfTrust, SoftwareTrustBa
 from sovereignty_core.permissions.capability import CapabilityScope, CapabilityToken
 from sovereignty_core.vault.memory_chain import (
     MemoryChain,
+    MemoryBlock,
     MemoryClassification,
     MemoryProvenance,
+    MEMORY_BLOCK_HASH_DOMAIN,
 )
 
 
@@ -42,7 +49,7 @@ def _token() -> CapabilityToken:
     )
 
 
-def test_append_event_is_device_signed_and_chained():
+def test_append_event_is_root_of_trust_signed_and_chained():
     ledger = _ledger()
     first = ledger.append_event("IDENTITY_CREATED", actor=SCARActor.HUMAN)
     second = ledger.append_event("DEVICE_BOUND", actor=SCARActor.DEVICE)
@@ -67,7 +74,7 @@ def test_integrity_detects_broken_event_chain():
     ledger = _ledger()
     ledger.append_event("FIRST", actor=SCARActor.HUMAN)
     second = ledger.append_event("SECOND", actor=SCARActor.HUMAN)
-    ledger._events[1] = replace(second, previous_event_hash="f" * 64)
+    ledger._events[1] = replace(second, previous_event_hash="f" * 128)
 
     assert ledger.verify_integrity() is False
 
@@ -89,6 +96,7 @@ def test_record_memory_change_references_block_hash_without_plaintext():
 
     assert event.actor is SCARActor.HUMAN
     assert event.memory_hash == block.block_hash
+    assert event.metadata["memory_hash_profile"] == BLAKE3_HASH_PROFILE
     assert "sensitive" not in event.metadata
     assert ledger.verify_integrity() is True
 
@@ -139,11 +147,11 @@ def test_provider_access_carries_capability_and_memory_hash():
     ledger = _ledger()
     token = _token()
 
-    event = ledger.record_provider_access(token, memory_hash="a" * 64)
+    event = ledger.record_provider_access(token, memory_hash="a" * 128)
 
     assert event.actor is SCARActor.PROVIDER
     assert event.capability_id == token.token_id
-    assert event.memory_hash == "a" * 64
+    assert event.memory_hash == "a" * 128
 
 
 def test_merkle_attestation_binds_current_identity_device_and_root():
@@ -154,6 +162,7 @@ def test_merkle_attestation_binds_current_identity_device_and_root():
     attestation = ledger.attest_merkle_root(created_at="2026-07-14T00:00:00Z")
 
     assert attestation.root_hash == ledger.get_merkle_root().root
+    assert attestation.algorithm == "BLAKE3-512"
     assert attestation.entry_count == 2
     assert attestation.version == 1
     assert attestation.signature_algorithm == "Ed25519"
@@ -177,6 +186,7 @@ def test_attestation_rejects_tampered_signature():
     attestation = ledger.attest_merkle_root()
 
     assert ledger.verify_attestation(replace(attestation, signature="0" * 64)) is False
+    assert ledger.verify_attestation(replace(attestation, signature_algorithm="ML-DSA-87")) is False
 
 
 def test_empty_ledger_cannot_get_merkle_root():

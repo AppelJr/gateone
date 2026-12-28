@@ -4,11 +4,13 @@ import json
 from hashlib import sha3_512
 
 import pytest
+from hashlib import sha3_512
+from sia.utils.canonical import canonical_bytes
 
 from sia.utils.canonical import canonical_bytes
 
 from sovereignty_core.audit.persistent_scar import PersistentSCARLedger
-from sovereignty_core.audit.scar import SCARActor, SCARLedgerError
+from sovereignty_core.audit.scar import SCARActor, SCARLedgerError, SHA3_HASH_PROFILE, BLAKE3_HASH_PROFILE
 from sovereignty_core.identity.root_of_trust import RootOfTrust, SoftwareTrustBackend
 
 

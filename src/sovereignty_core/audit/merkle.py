@@ -14,7 +14,6 @@ Responsibilities:
 Non-responsibilities:
     - signing keys
     - storage backend
-    - PQC implementation  (integration point reserved in MerkleTree.algorithm)
     - log transport
 """
 
@@ -27,6 +26,9 @@ from blake3 import blake3
 from typing import TYPE_CHECKING, Any
 
 from sia.utils.canonical import canonical_bytes
+
+MERKLE_LEAF_DOMAIN = b"SOVEREIGNTY-SCAR-MERKLE-LEAF-V1\x00"
+MERKLE_NODE_DOMAIN = b"SOVEREIGNTY-SCAR-MERKLE-NODE-V1\x00"
 
 if TYPE_CHECKING:
     from sia.audit.ledger import AuditLedger, LedgerEntry
@@ -175,7 +177,7 @@ def build_merkle_from_scarlog(
        |
        | Merkle Reduction
        v
-    SCAR MERKLE ROOT
+    BLAKE3-512 SCAR MERKLE ROOT
        |
        | (signed by device identity key — caller responsibility)
        v
