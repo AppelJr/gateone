@@ -151,7 +151,7 @@ def test_provider_access_carries_capability_and_memory_hash():
 
     assert event.actor is SCARActor.PROVIDER
     assert event.capability_id == token.token_id
-    assert event.memory_hash == "a" * 64
+    assert event.memory_hash == "a" * 128
 
 
 def test_merkle_attestation_binds_current_identity_device_and_root():
