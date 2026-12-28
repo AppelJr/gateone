@@ -2,11 +2,15 @@ name: PQC Native Source Validation
 
 on:
   pull_request:
-    branches: ["main"]
+    branches: ["main", "Collaboration"]
     paths:
       - ".gitmodules"
       - "third_party/pqc/**"
       - "integration/pqc-circuit/**"
+      - "src/gateone/enclave/native/**"
+      - "src/gateone/enclave/native1024/**"
+      - "src/gateone/enclave/kem1024.py"
+      - "tests/test_mlkem1024_adapter.py"
       - ".github/workflows/pqc-native.yml"
   workflow_dispatch:
 

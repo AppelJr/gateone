@@ -26,7 +26,7 @@ def setup_acl(tmp_path):
     now = datetime.now(timezone.utc)
     proposal = {
         "grant_id": "grant-001",
-        "subject": "provider:devassist",
+        "subject": "provider:devassist420",
         "audience": "service:memory",
         "compartment": "family/private",
         "resource_id": "memory:profile/420",
@@ -37,7 +37,7 @@ def setup_acl(tmp_path):
     }
     issuer.issue(proposal)
     request = ResourceRequest(
-        subject="provider:devassist",
+        subject="provider:devassist420",
         audience="service:memory",
         compartment="family/private",
         resource_id="memory:profile/420",

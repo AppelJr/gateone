@@ -71,7 +71,7 @@ def issue_gate_authorization_receipt(
     *,
     task_id: str,
     task_digest: str,
-    identity_id: str,
+    actor_id: str,
     scopes: tuple[str, ...] | list[str],
     signer: Signer | None,
     audiences: tuple[str, ...] = ("sovereignty-ai-gate", "devassist420", "sovereignty-ai-studio", "git-sovereign"),
@@ -86,15 +86,15 @@ def issue_gate_authorization_receipt(
         raise AuthorizationReceiptError("Gate decision is not ALLOW")
     capability_id = getattr(decision, "capability_id", None)
     policy_hash = getattr(decision, "policy_hash", None)
-    provenance_sequence = getattr(decision, "evidence_sequence", None)
-    if not all(isinstance(value, str) and value.strip() for value in (task_id, identity_id, capability_id, policy_hash)):
-        raise AuthorizationReceiptError("task, task digest, identity, capability, and policy bindings are required")
-    if not isinstance(task_digest, str) or not _HEX_512.fullmatch(task_digest):
-        raise AuthorizationReceiptError("task_digest must be a 128-character BLAKE3-512 hex digest")
-    if provenance_sequence is not None and (
-        isinstance(provenance_sequence, bool) or not isinstance(provenance_sequence, int) or provenance_sequence < 0
+    evidence_sequence = getattr(decision, "evidence_sequence", None)
+    if not all(isinstance(v, str) and v.strip() for v in (task_id, actor_id, capability_id, policy_hash)):
+        raise AuthorizationReceiptError("task, actor, capability, and policy bindings are required")
+    if (
+        not isinstance(task_digest, str)
+        or not task_digest.startswith("blake3-512:")
+        or not _HEX_512.fullmatch(task_digest[len("blake3-512:"):])
     ):
-        raise AuthorizationReceiptError("provenance sequence must be a non-negative integer or null")
+        raise AuthorizationReceiptError("exact Genesis BLAKE3-512 task digest is required")
     if not isinstance(scopes, (tuple, list)) or not scopes or not all(
         isinstance(scope, str) and scope.strip() for scope in scopes
     ):
@@ -146,7 +146,6 @@ def verify_gate_authorization_receipt(
     public_key_b64: str,
     expected_task_id: str,
     expected_task_digest: str,
-    expected_capability_id: str,
     expected_audience: str,
     now: datetime | None = None,
     max_clock_skew_seconds: int = 30,
@@ -155,9 +154,9 @@ def verify_gate_authorization_receipt(
     try:
         required = {
             "schema_version", "hash_algorithm", "signature_algorithm", "issuer",
-            "audiences", "task_id", "task_digest", "authorization_id", "allowed",
-            "identity_id", "capability_id", "scopes", "policy_hash",
-            "provenance_sequence", "issued_at", "expires_at", "digest", "signature_b64",
+            "audiences", "task_id", "task_digest", "authorization_id", "allowed", "actor_id",
+            "capability_id", "scopes", "policy_hash", "evidence_sequence",
+            "issued_at", "expires_at", "digest", "signature_b64",
         }
         if not isinstance(receipt, Mapping) or set(receipt) != required:
             return False
@@ -167,11 +166,14 @@ def verify_gate_authorization_receipt(
             return False
         if receipt["issuer"] != "gateone" or receipt["allowed"] is not True:
             return False
-        if receipt["task_id"] != expected_task_id or receipt["task_digest"] != expected_task_digest:
-            return False
-        if receipt["capability_id"] != expected_capability_id or expected_audience not in receipt["audiences"]:
-            return False
-        if not isinstance(expected_task_digest, str) or not _HEX_512.fullmatch(expected_task_digest):
+        if (
+            receipt["task_id"] != expected_task_id
+            or receipt["task_digest"] != expected_task_digest
+            or not isinstance(expected_task_digest, str)
+            or not expected_task_digest.startswith("blake3-512:")
+            or not _HEX_512.fullmatch(expected_task_digest[len("blake3-512:"):])
+            or expected_audience not in receipt["audiences"]
+        ):
             return False
         if not all(isinstance(receipt[key], str) and receipt[key].strip() for key in (
             "authorization_id", "identity_id", "capability_id", "policy_hash",

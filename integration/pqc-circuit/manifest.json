@@ -10,7 +10,7 @@
       "repository": "AppelJr/mlkem-native",
       "submodule_path": "third_party/pqc/mlkem-native",
       "pinned_commit": "898f07f8b746e00d9dc03a113dc93f39fa74b9e5",
-      "role": "FIPS203 ML-KEM candidate",
+      "role": "FIPS203 ML-KEM-768 and ML-KEM-1024 source",
       "runtime_enabled": false
     },
     {
@@ -75,8 +75,9 @@
       "id": "mlkem-native",
       "standard": "FIPS203",
       "kind": "KEM",
-      "state": "CANDIDATE_BUILD_AND_ACVP_NOT_RUN",
-      "production_eligible": false
+      "state": "CANDIDATE_NATIVE_ADAPTER_BUILD_RETRY_PENDING",
+      "production_eligible": false,
+      "parameter_set": "ML-KEM-768"
     },
     {
       "id": "mldsa-native",
@@ -124,6 +125,24 @@
       "kind": "PROVENANCE",
       "state": "CONTRACT_LINKED",
       "production_eligible": false
+    },
+    {
+      "id": "mlkem-native-1024",
+      "standard": "FIPS203",
+      "kind": "KEM",
+      "parameter_set": "ML-KEM-1024",
+      "nist_security_category": 5,
+      "public_key_bytes": 1568,
+      "secret_key_bytes": 3168,
+      "ciphertext_bytes": 1568,
+      "shared_secret_bytes": 32,
+      "keypair_coins_bytes": 64,
+      "encapsulation_coins_bytes": 32,
+      "native_library_env": "GATEONE_MLKEM1024_LIBRARY",
+      "state": "CANDIDATE_NATIVE_ADAPTER_BUILD_RETRY_PENDING",
+      "runtime_enabled": false,
+      "production_eligible": false,
+      "downgrade_to_mlkem768": false
     }
   ],
   "activation_gates": [
@@ -136,7 +155,8 @@
     "key_custody_backend_independently_verified",
     "SCAR_durable_receipt_and_independent_verification_pass",
     "offline_build_and_recovery_demonstrated",
-    "owner_approves_provider_activation"
+    "owner_approves_provider_activation",
+    "ML-KEM-1024-specific_ACVP_vectors_and_negative_tests_pass"
   ],
   "fail_closed_rules": [
     "no_implicit_provider_fallback",
@@ -144,6 +164,7 @@
     "no_secrets_in_git_submodules_or_SCAR",
     "no_use_of_quarantined_providers_for_production",
     "BLAKE3_is_not_described_as_a_PQC_KEM_or_signature",
-    "SCAR_receipts_do_not_substitute_for_authorization"
+    "SCAR_receipts_do_not_substitute_for_authorization",
+    "ML-KEM-1024_never_silently_downgrades_to_ML-KEM-768"
   ]
 }

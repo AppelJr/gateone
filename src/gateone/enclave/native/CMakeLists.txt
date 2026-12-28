@@ -25,7 +25,7 @@ target_compile_definitions(gateone_mlkem768 PRIVATE
   MLK_CONFIG_NO_RANDOMIZED_API
 )
 set_target_properties(gateone_mlkem768 PROPERTIES
-  C_STANDARD 90
+  C_STANDARD 99
   C_STANDARD_REQUIRED ON
   C_EXTENSIONS ON
   POSITION_INDEPENDENT_CODE ON
