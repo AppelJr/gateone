@@ -19,7 +19,9 @@ Non-responsibilities:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from hashlib import sha3_512
+
 from blake3 import blake3
 from typing import TYPE_CHECKING, Any
 
@@ -41,7 +43,7 @@ class MerkleProof:
     """
     Inclusion proof for a single SCAR log leaf.
 
-    ``leaf_hash``  — BLAKE3-512 hex of the leaf entry.
+    ``leaf_hash``  — 512-bit hex digest under the proof's declared algorithm.
     ``siblings``   — ordered list of (direction, sibling_hash) pairs
                      walking from the leaf up to the root.
     ``root``       — expected Merkle root after applying the proof path.
@@ -50,6 +52,7 @@ class MerkleProof:
     leaf_hash: str
     siblings: list[tuple[str, str]]
     root: str
+    algorithm: str = "BLAKE3-512"
 
 
 @dataclass(frozen=True)
@@ -60,7 +63,7 @@ class MerkleTree:
     ``root``      — single hex string representing the Merkle root.
     ``leaves``    — ordered list of leaf hashes (one per SCAR entry).
     ``levels``    — complete tree: levels[0] == leaves, levels[-1] == [root].
-    ``algorithm`` — hash algorithm used for leaves and parent nodes.
+    ``algorithm`` — explicit BLAKE3-512 profile or recognized legacy SHA3-512 profile.
     """
 
     root: str
@@ -85,32 +88,35 @@ def canonicalize(entry: dict[str, Any]) -> bytes:
 # ── Hashing primitives ───────────────────────────────────────────────────────
 
 
-def hash_entry(entry: dict[str, Any]) -> str:
-    """Return a domain-separated BLAKE3-512 digest of one canonical SCAR entry."""
-    return blake3(MERKLE_LEAF_DOMAIN + canonicalize(entry)).hexdigest(length=64)
+def _hash_bytes(payload: bytes, algorithm: str) -> str:
+    if algorithm == "BLAKE3-512":
+        return blake3(payload).hexdigest(length=64)
+    if algorithm == "SHA3-512":
+        return sha3_512(payload).hexdigest()
+    raise MerkleError(f"Unsupported Merkle hash profile: {algorithm}")
 
 
-def hash_pair(left: str, right: str) -> str:
+def hash_entry(entry: dict[str, Any], algorithm: str = "BLAKE3-512") -> str:
+    """Hash one SCAR entry using the explicitly selected profile."""
+    return _hash_bytes(canonicalize(entry), algorithm)
+
+
+def hash_pair(
+    left: str, right: str, algorithm: str = "BLAKE3-512"
+) -> str:
     """
-    Combine two Merkle node hashes into a parent hash.
+    Combine two Merkle node hashes under the selected hash profile.
 
-    The decoded 64-byte child digests are concatenated under a distinct
-    node domain before BLAKE3-512 hashing.
+    The sibling hashes are concatenated as UTF-8 hex strings before hashing.
     """
-    try:
-        left_bytes = bytes.fromhex(left)
-        right_bytes = bytes.fromhex(right)
-    except ValueError as exc:
-        raise MerkleError("Merkle child hash is not valid hexadecimal") from exc
-    if len(left_bytes) != 64 or len(right_bytes) != 64:
-        raise MerkleError("BLAKE3-512 Merkle child hashes must be 64 bytes")
-    return blake3(MERKLE_NODE_DOMAIN + left_bytes + right_bytes).hexdigest(length=64)
+    payload = f"{left}{right}".encode("utf-8")
+    return _hash_bytes(payload, algorithm)
 
 
 # ── Tree construction ────────────────────────────────────────────────────────
 
 
-def _build_merkle_levels(leaves: list[str]) -> list[list[str]]:
+def _build_merkle_levels(leaves: list[str], algorithm: str) -> list[list[str]]:
     """
     Build all Merkle tree levels from a list of leaf hashes.
 
@@ -126,7 +132,7 @@ def _build_merkle_levels(leaves: list[str]) -> list[list[str]]:
         if len(current) % 2:
             current.append(current[-1])
         next_level = [
-            hash_pair(current[i], current[i + 1])
+            hash_pair(current[i], current[i + 1], algorithm)
             for i in range(0, len(current), 2)
         ]
         levels.append(next_level)
@@ -137,6 +143,7 @@ def _build_merkle_levels(leaves: list[str]) -> list[list[str]]:
 
 def build_merkle_from_scarlog(
     scarlog: list[dict[str, Any]],
+    algorithm: str = "BLAKE3-512",
 ) -> MerkleTree:
     """
     Build a Merkle tree from an append-only SCAR log.
@@ -164,7 +171,7 @@ def build_merkle_from_scarlog(
 
     SCAR LOG
        |
-       | BLAKE3-512 (domain-separated canonical JSON)
+       | BLAKE3-512 (canonical JSON; SHA3-512 only for explicit legacy verification)
        v
     Leaf Hashes
        |
@@ -179,13 +186,14 @@ def build_merkle_from_scarlog(
     if not scarlog:
         raise MerkleError("SCAR log is empty")
 
-    leaves = [hash_entry(entry) for entry in scarlog]
-    levels = _build_merkle_levels(leaves)
+    leaves = [hash_entry(entry, algorithm) for entry in scarlog]
+    levels = _build_merkle_levels(leaves, algorithm)
 
     return MerkleTree(
         root=levels[-1][0],
         leaves=leaves,
         levels=levels,
+        algorithm=algorithm,
     )
 
 
@@ -252,6 +260,7 @@ def generate_proof(tree: MerkleTree, index: int) -> MerkleProof:
         leaf_hash=tree.leaves[index],
         siblings=siblings,
         root=tree.root,
+        algorithm=tree.algorithm,
     )
 
 
@@ -272,9 +281,9 @@ def verify_merkle_proof(proof: MerkleProof) -> bool:
 
     for direction, sibling in proof.siblings:
         if direction == "RIGHT":
-            current = hash_pair(current, sibling)
+            current = hash_pair(current, sibling, proof.algorithm)
         elif direction == "LEFT":
-            current = hash_pair(sibling, current)
+            current = hash_pair(sibling, current, proof.algorithm)
         else:
             raise MerkleError(f"Unknown proof direction: {direction!r}")
 

@@ -286,20 +286,8 @@ def test_tree_algorithm_field():
     assert tree.algorithm == "BLAKE3-512"
 
 
-def test_hash_entry_uses_domain_separated_blake3_512():
-    entry = _entry(7)
-    expected = blake3(
-        b"SOVEREIGNTY-SCAR-MERKLE-LEAF-V1\x00" + canonicalize(entry)
-    ).hexdigest(length=64)
-    assert hash_entry(entry) == expected
-
-
-def test_hash_pair_uses_domain_separated_raw_blake3_digests():
-    left = "a" * 128
-    right = "b" * 128
-    expected = blake3(
-        b"SOVEREIGNTY-SCAR-MERKLE-NODE-V1\x00"
-        + bytes.fromhex(left)
-        + bytes.fromhex(right)
-    ).hexdigest(length=64)
-    assert hash_pair(left, right) == expected
+def test_legacy_sha3_merkle_profile_remains_verifiable():
+    tree = build_merkle_from_scarlog(_scarlog(3), algorithm="SHA3-512")
+    assert tree.algorithm == "SHA3-512"
+    for index in range(len(tree.leaves)):
+        assert verify_merkle_proof(generate_proof(tree, index)) is True

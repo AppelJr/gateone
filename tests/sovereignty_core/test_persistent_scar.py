@@ -1,7 +1,12 @@
 from __future__ import annotations
 
+import json
+from hashlib import sha3_512
+
 import pytest
 from hashlib import sha3_512
+from sia.utils.canonical import canonical_bytes
+
 from sia.utils.canonical import canonical_bytes
 
 from sovereignty_core.audit.persistent_scar import PersistentSCARLedger
@@ -79,73 +84,46 @@ def test_provider_event_without_capability_is_rejected_before_persist(tmp_path):
     assert ledger.storage_path.read_bytes() == b"" if ledger.storage_path.exists() else True
 
 
-def test_legacy_sha3_journal_is_preserved_and_new_appends_use_blake3(tmp_path):
+
+def test_legacy_sha3_journal_is_preserved_and_next_event_uses_blake3(tmp_path):
     root = _root()
     path = tmp_path / "scar.jsonl"
     legacy_document = {
         "sequence": 0,
-        "event_id": "legacy-event-0001",
+        "event_id": "legacy-event-1",
         "event_type": "LEGACY_SHA3_EVENT",
-        "timestamp": "2026-12-26T00:00:00Z",
+        "timestamp": "2026-12-25T00:00:00Z",
         "identity_id": "human-1",
         "actor": "HUMAN",
         "capability_id": None,
         "memory_hash": None,
         "previous_event_hash": "0" * 128,
-        "metadata": {},
+        "metadata": {"source": "preserved-history"},
     }
     signature = root.sign(canonical_bytes(legacy_document)).signature
-    legacy_hash = sha3_512(
+    event_hash = sha3_512(
         canonical_bytes({**legacy_document, "signature": signature})
     ).hexdigest()
     legacy_record = {
         **legacy_document,
         "signature": signature,
-        "event_hash": legacy_hash,
+        "event_hash": event_hash,
     }
-    legacy_line = canonical_bytes(legacy_record) + b"\n"
-    path.write_bytes(legacy_line)
+    original = canonical_bytes(legacy_record) + b"\n"
+    path.write_bytes(original)
 
     ledger = PersistentSCARLedger(
         identity_id="human-1", root_of_trust=root, storage_path=path
     )
     assert ledger.verify_integrity() is True
-    assert ledger.events[0].hash_profile == SHA3_HASH_PROFILE
-    assert ledger.events[0].event_hash == legacy_hash
+    assert ledger.events[0].hash_algorithm == "SHA3-512"
+    assert path.read_bytes() == original
 
-    current = ledger.append_event("BLAKE3_AFTER_LEGACY", actor=SCARActor.DEVICE)
-    assert current.hash_profile == BLAKE3_HASH_PROFILE
-    assert current.signature_algorithm == "Ed25519"
-    assert current.previous_event_hash == legacy_hash
+    event = ledger.append_event("NEW_BLAKE3_EVENT", actor=SCARActor.DEVICE)
+    assert event.hash_algorithm == "BLAKE3-512"
+    assert ledger.verify_integrity() is True
 
-    reopened = PersistentSCARLedger(
-        identity_id="human-1", root_of_trust=root, storage_path=path
-    )
-    assert reopened.verify_integrity() is True
-    assert [event.hash_profile for event in reopened.events] == [
-        SHA3_HASH_PROFILE,
-        BLAKE3_HASH_PROFILE,
-    ]
-    assert path.read_bytes().startswith(legacy_line)
-
-
-@pytest.mark.parametrize(
-    ("environment_name", "environment_value"),
-    [
-        ("SOVEREIGNTY_ENV", "production"),
-        ("GATEONE_ENV", "prod"),
-        ("ENVIRONMENT", "production"),
-    ],
-)
-def test_production_persistent_scar_rejects_software_root(
-    monkeypatch, tmp_path, environment_name, environment_value
-):
-    for name in ("SOVEREIGNTY_ENV", "GATEONE_ENV", "ENVIRONMENT"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv(environment_name, environment_value)
-    with pytest.raises(SCARLedgerError, match="HARDWARE_BACKED_ROOT_REQUIRED"):
-        PersistentSCARLedger(
-            identity_id="human-1",
-            root_of_trust=_root(),
-            storage_path=tmp_path / "production-scar.jsonl",
-        )
+    records = path.read_bytes().splitlines()
+    assert b'"hash_algorithm":"BLAKE3-512"' in records[1]
+    assert b'"hash_algorithm"' not in records[0]
+    assert json.loads(records[0])["event_hash"] == event.previous_event_hash

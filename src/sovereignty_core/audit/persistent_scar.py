@@ -32,7 +32,7 @@ _LEGACY_REQUIRED_FIELDS = {
     "actor", "capability_id", "memory_hash", "previous_event_hash",
     "metadata", "signature", "event_hash",
 }
-_BLAKE3_REQUIRED_FIELDS = _LEGACY_REQUIRED_FIELDS | {"hash_profile", "signature_algorithm"}
+_BLAKE3_REQUIRED_FIELDS = _LEGACY_REQUIRED_FIELDS | {"hash_algorithm"}
 _MAX_RECORD_BYTES = 1_048_576
 
 
@@ -73,17 +73,19 @@ class PersistentSCARLedger(SCARLedger):
         self.reload()
         return super().events
 
-    def get_merkle_root(self):
+    def get_merkle_root(self, algorithm: str = "BLAKE3-512"):
         self.reload()
-        return super().get_merkle_root()
+        return super().get_merkle_root(algorithm=algorithm)
 
-    def prove_event(self, index: int):
+    def prove_event(self, index: int, algorithm: str = "BLAKE3-512"):
         self.reload()
-        return super().prove_event(index)
+        return super().prove_event(index, algorithm=algorithm)
 
-    def attest_merkle_root(self, *, created_at: str | None = None):
+    def attest_merkle_root(
+        self, *, created_at: str | None = None, algorithm: str = "BLAKE3-512"
+    ):
         self.reload()
-        return super().attest_merkle_root(created_at=created_at)
+        return super().attest_merkle_root(created_at=created_at, algorithm=algorithm)
 
     def export_audit_bundle(self):
         self.reload()
@@ -138,14 +140,15 @@ class PersistentSCARLedger(SCARLedger):
                     line.decode("utf-8"), object_pairs_hook=_unique_object
                 )
                 if not isinstance(document, dict):
-                    raise ValueError("record is not a SCAR event object")
-                fields = set(document)
-                if fields == _LEGACY_REQUIRED_FIELDS:
-                    hash_profile = SHA3_HASH_PROFILE
-                elif fields == _BLAKE3_REQUIRED_FIELDS and document.get("hash_profile") == BLAKE3_HASH_PROFILE:
-                    hash_profile = BLAKE3_HASH_PROFILE
+                    raise ValueError("record must be a JSON object")
+                if set(document) == _LEGACY_REQUIRED_FIELDS:
+                    hash_algorithm = "SHA3-512"
+                elif set(document) == _BLAKE3_REQUIRED_FIELDS:
+                    hash_algorithm = document["hash_algorithm"]
+                    if hash_algorithm != "BLAKE3-512":
+                        raise ValueError("new SCAR records must declare BLAKE3-512")
                 else:
-                    raise ValueError("record fields or hash profile do not match a supported SCAR schema")
+                    raise ValueError("record fields do not match a supported SCAR event schema")
                 if canonical_bytes(document) != line:
                     raise ValueError("record is not canonical JSON")
                 event = SCAREvent(
@@ -161,12 +164,7 @@ class PersistentSCARLedger(SCARLedger):
                     metadata=document["metadata"],
                     signature=document["signature"],
                     event_hash=document["event_hash"],
-                    hash_profile=hash_profile,
-                    signature_algorithm=(
-                        document["signature_algorithm"]
-                        if hash_profile == BLAKE3_HASH_PROFILE
-                        else self._root_of_trust.backend.algorithm
-                    ),
+                    hash_algorithm=hash_algorithm,
                 )
             except (UnicodeDecodeError, json.JSONDecodeError, TypeError, ValueError) as exc:
                 raise SCARLedgerError(
@@ -232,8 +230,16 @@ class PersistentSCARLedger(SCARLedger):
                     os.fsync(directory_fd)
                 finally:
                     os.close(directory_fd)
+                self._reload_unlocked()
+                if (
+                    not super().verify_integrity()
+                    or not self._events
+                    or self._events[-1].event_hash != event.event_hash
+                ):
+                    raise SCARLedgerError("SCAR journal read-back verification failed.")
             except Exception as exc:
-                self._events.pop()
+                if self._events and self._events[-1].event_hash == event.event_hash:
+                    self._events.pop()
                 if isinstance(exc, SCARLedgerError):
                     raise
                 raise SCARLedgerError(
