@@ -129,8 +129,20 @@ def test_legacy_sha3_journal_is_preserved_and_new_appends_use_blake3(tmp_path):
     assert path.read_bytes().startswith(legacy_line)
 
 
-def test_production_persistent_scar_rejects_software_root(monkeypatch, tmp_path):
-    monkeypatch.setenv("SOVEREIGNTY_ENV", "production")
+@pytest.mark.parametrize(
+    ("environment_name", "environment_value"),
+    [
+        ("SOVEREIGNTY_ENV", "production"),
+        ("GATEONE_ENV", "prod"),
+        ("ENVIRONMENT", "production"),
+    ],
+)
+def test_production_persistent_scar_rejects_software_root(
+    monkeypatch, tmp_path, environment_name, environment_value
+):
+    for name in ("SOVEREIGNTY_ENV", "GATEONE_ENV", "ENVIRONMENT"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv(environment_name, environment_value)
     with pytest.raises(SCARLedgerError, match="HARDWARE_BACKED_ROOT_REQUIRED"):
         PersistentSCARLedger(
             identity_id="human-1",
