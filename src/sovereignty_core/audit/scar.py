@@ -206,7 +206,6 @@ class SCARLedger:
             "memory_hash": memory_hash,
             "previous_event_hash": previous_event_hash,
             "metadata": deepcopy(metadata or {}),
-            "hash_profile": BLAKE3_HASH_PROFILE,
         }
         signature = self._root_of_trust.sign(
             canonical_bytes(signing_document)
