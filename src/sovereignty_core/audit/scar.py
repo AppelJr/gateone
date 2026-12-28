@@ -38,6 +38,11 @@ SHA3_HASH_PROFILE = "SOVEREIGNTY-SHA3-512-V1"
 SCAR_EVENT_HASH_DOMAIN = b"SOVEREIGNTY-SCAR-EVENT-V1\x00"
 
 
+def _production_mode_enabled() -> bool:
+    """Return whether the explicit Sovereignty runtime environment is production."""
+    return os.environ.get("SOVEREIGNTY_ENV", "").strip().lower() == "production"
+
+
 class SCARLedgerError(RuntimeError):
     """Raised when an SCAR ledger invariant or integrity check fails."""
 
