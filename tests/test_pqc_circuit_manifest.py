@@ -11,6 +11,7 @@ from sia.pqc.circuit import (
     load_manifest,
     require_provider_active,
     validate_manifest,
+    manifest_path,
 )
 
 
@@ -55,3 +56,13 @@ def test_manifest_rejects_unpinned_source():
     altered["source_repositories"][0]["pinned_commit"] = "main"
     with pytest.raises(CircuitManifestError):
         validate_manifest(altered)
+
+
+def test_wheel_packaged_manifest_is_available_and_matches_repository_source():
+    packaged = manifest_path()
+    assert packaged.is_file()
+    repository_source = Path(__file__).resolve().parents[1] / "integration" / "pqc-circuit" / "manifest.json"
+    if repository_source.is_file():
+        assert json.loads(packaged.read_text(encoding="utf-8")) == json.loads(
+            repository_source.read_text(encoding="utf-8")
+        )

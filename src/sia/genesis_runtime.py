@@ -77,6 +77,13 @@ class LocalGenesisGateRuntime:
         constraints = envelope.get("constraints")
         if not isinstance(constraints, Mapping):
             raise ValueError("validated Genesis constraints are unavailable")
+        raw_scopes = constraints.get("scope")
+        if not isinstance(raw_scopes, (list, tuple)) or not raw_scopes or not all(
+            isinstance(scope, str) and scope for scope in raw_scopes
+        ):
+            raise ValueError("validated Genesis scopes are unavailable")
+        if not isinstance(result.envelope_digest, str) or len(result.envelope_digest) != 128:
+            raise ValueError("validated Genesis BLAKE3-512 digest is unavailable")
         receipt = issue_gate_authorization_receipt(
             result.authorization,
             task_id=result.envelope_id,
@@ -87,7 +94,6 @@ class LocalGenesisGateRuntime:
             audiences=audiences,
             lifetime_seconds=lifetime_seconds,
             now=now,
-            authorization_id=str(envelope.get("approval_id", "")),
         )
         return result, receipt
 

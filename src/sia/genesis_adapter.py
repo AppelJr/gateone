@@ -29,7 +29,7 @@ _REQUIRED_ENVELOPE_KEYS = frozenset({
 _REQUIRED_CONSTRAINTS = frozenset({
     "approval_id", "actor_id", "policy_epoch", "expires_at", "scope",
 })
-_ALLOWED_CONSTRAINTS = _REQUIRED_CONSTRAINTS | {"notes"}
+_ALLOWED_CONSTRAINTS = _REQUIRED_CONSTRAINTS | {"notes", "payload_digest"}
 _HEX_512 = re.compile(r"^[0-9a-f]{128}$")
 
 
@@ -172,6 +172,14 @@ def authorize_genesis_envelope(
         return reject("MALFORMED_ACTOR_INTENT_TARGET_OR_APPROVAL")
     if constraints["actor_id"] != actor or constraints["approval_id"] != approval_id:
         return reject("ACTOR_OR_APPROVAL_BINDING_MISMATCH")
+    payload_digest = constraints.get("payload_digest")
+    if intent == "ai.inference":
+        if not isinstance(payload_digest, str) or not _HEX_512.fullmatch(payload_digest):
+            return reject("MISSING_OR_INVALID_TASK_PAYLOAD_DIGEST")
+    elif payload_digest is not None and (
+        not isinstance(payload_digest, str) or not _HEX_512.fullmatch(payload_digest)
+    ):
+        return reject("INVALID_TASK_PAYLOAD_DIGEST")
 
     epoch = constraints["policy_epoch"]
     if isinstance(epoch, bool) or not isinstance(epoch, int) or epoch < 0:

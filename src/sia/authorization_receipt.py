@@ -1,8 +1,8 @@
-"""Signed GateOne authorization receipts for downstream policy consumers.
+"""Version 2 signed GateOne authorization receipts for downstream policy consumers.
 
-Genesis provenance is not authority. A receipt is issued only after the
-GateOne authority decision is ALLOW and a real owner-controlled ML-DSA-87
-signer callback is supplied. No key is generated or persisted by this module.
+Genesis provenance is not authority. A receipt is issued only after a
+GateOne ALLOW decision and an owner-controlled ML-DSA-87 signer callback.
+Identity, authorization, and provenance are separate receipt fields.
 """
 from __future__ import annotations
 
@@ -39,11 +39,11 @@ class GateAuthorizationReceipt:
     task_digest: str
     authorization_id: str
     allowed: bool
-    actor_id: str
+    identity_id: str
     capability_id: str
     scopes: tuple[str, ...]
     policy_hash: str
-    evidence_sequence: int | None
+    provenance_sequence: int | None
     issued_at: str
     expires_at: str
     digest: str
@@ -99,8 +99,10 @@ def issue_gate_authorization_receipt(
         isinstance(scope, str) and scope.strip() for scope in scopes
     ):
         raise AuthorizationReceiptError("at least one explicit scope is required")
-    if not audiences or not all(isinstance(a, str) and a.strip() for a in audiences):
+    if not audiences or not all(isinstance(audience, str) and audience.strip() for audience in audiences):
         raise AuthorizationReceiptError("at least one explicit audience is required")
+    if len(set(audiences)) != len(audiences):
+        raise AuthorizationReceiptError("audiences must be unique")
     if isinstance(lifetime_seconds, bool) or not isinstance(lifetime_seconds, int) or not 1 <= lifetime_seconds <= 300:
         raise AuthorizationReceiptError("receipt lifetime must be between 1 and 300 seconds")
     issued = now or datetime.now(timezone.utc)
@@ -118,11 +120,11 @@ def issue_gate_authorization_receipt(
         "task_digest": task_digest,
         "authorization_id": authorization_id or f"gate-auth-{uuid4()}",
         "allowed": True,
-        "actor_id": actor_id,
+        "identity_id": identity_id,
         "capability_id": capability_id,
         "scopes": sorted(set(scopes)),
         "policy_hash": policy_hash,
-        "evidence_sequence": evidence_sequence,
+        "provenance_sequence": provenance_sequence,
         "issued_at": issued.isoformat(),
         "expires_at": expires.isoformat(),
     }
@@ -130,13 +132,11 @@ def issue_gate_authorization_receipt(
     signature = signer(bytes.fromhex(digest))
     if not isinstance(signature, bytes) or not signature:
         raise AuthorizationReceiptError("ML-DSA-87 signer returned no signature bytes")
-    receipt_fields = {
-        **unsigned,
-        "audiences": tuple(unsigned["audiences"]),
-        "scopes": tuple(unsigned["scopes"]),
-        "digest": digest,
-        "signature_b64": base64.b64encode(signature).decode("ascii"),
-    }
+    receipt_fields = dict(unsigned)
+    receipt_fields["audiences"] = tuple(unsigned["audiences"])
+    receipt_fields["scopes"] = tuple(unsigned["scopes"])
+    receipt_fields["digest"] = digest
+    receipt_fields["signature_b64"] = base64.b64encode(signature).decode("ascii")
     return GateAuthorizationReceipt(**receipt_fields)
 
 
@@ -150,7 +150,7 @@ def verify_gate_authorization_receipt(
     now: datetime | None = None,
     max_clock_skew_seconds: int = 30,
 ) -> bool:
-    """Verify receipt structure, bindings, freshness, BLAKE3 digest, and ML-DSA-87."""
+    """Verify exact v2 schema, task/capability bindings, freshness, digest, and ML-DSA-87."""
     try:
         required = {
             "schema_version", "hash_algorithm", "signature_algorithm", "issuer",
@@ -176,16 +176,22 @@ def verify_gate_authorization_receipt(
         ):
             return False
         if not all(isinstance(receipt[key], str) and receipt[key].strip() for key in (
-            "authorization_id", "actor_id", "capability_id", "policy_hash", "issued_at", "expires_at", "signature_b64"
+            "authorization_id", "identity_id", "capability_id", "policy_hash",
+            "issued_at", "expires_at", "signature_b64"
         )):
             return False
         if not isinstance(receipt["scopes"], list) or not receipt["scopes"] or not all(
             isinstance(scope, str) and scope.strip() for scope in receipt["scopes"]
-        ):
+        ) or receipt["scopes"] != sorted(set(receipt["scopes"])):
             return False
         if not isinstance(receipt["audiences"], list) or not receipt["audiences"] or not all(
             isinstance(audience, str) and audience.strip() for audience in receipt["audiences"]
-        ):
+        ) or len(set(receipt["audiences"])) != len(receipt["audiences"]):
+            return False
+        sequence = receipt["provenance_sequence"]
+        if sequence is not None and (isinstance(sequence, bool) or not isinstance(sequence, int) or sequence < 0):
+            return False
+        if isinstance(max_clock_skew_seconds, bool) or not isinstance(max_clock_skew_seconds, int) or not 0 <= max_clock_skew_seconds <= 300:
             return False
         digest = receipt["digest"]
         if not isinstance(digest, str) or not _HEX_512.fullmatch(digest):
@@ -212,3 +218,42 @@ def verify_gate_authorization_receipt(
         return verified.available is True and verified.verified is True
     except (ValueError, TypeError, KeyError, OverflowError):
         return False
+
+
+def verify_gate_authorization_receipt_claims(
+    receipt: Mapping[str, Any],
+    *,
+    public_key_b64: str,
+    expected_task_id: str,
+    expected_task_digest: str,
+    expected_capability_id: str,
+    expected_audience: str,
+    now: datetime | None = None,
+) -> dict[str, Any] | None:
+    """Return middleware claims only after full v2 cryptographic verification."""
+    if not verify_gate_authorization_receipt(
+        receipt,
+        public_key_b64=public_key_b64,
+        expected_task_id=expected_task_id,
+        expected_task_digest=expected_task_digest,
+        expected_capability_id=expected_capability_id,
+        expected_audience=expected_audience,
+        now=now,
+    ):
+        return None
+    return {
+        "signature_verified": True,
+        "issuer": receipt["issuer"],
+        "hash_algorithm": receipt["hash_algorithm"],
+        "signature_algorithm": receipt["signature_algorithm"],
+        "decision": "ALLOW",
+        "task_id": receipt["task_id"],
+        "task_digest": receipt["task_digest"],
+        "capability": receipt["capability_id"],
+        "capability_id": receipt["capability_id"],
+        "authorization_id": receipt["authorization_id"],
+        "identity_id": receipt["identity_id"],
+        "provenance_sequence": receipt["provenance_sequence"],
+        "expires_at_utc": receipt["expires_at"],
+        "scopes": list(receipt["scopes"]),
+    }

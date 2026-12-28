@@ -44,6 +44,7 @@ from sia.providers.router import ProviderRouter
 from sia.security.authority_policy import AuthorityPolicy
 from sia.security.boundary_registry import BoundaryRegistry, BoundaryType
 from sia.tools.models import _issue_tool_execution_context
+from sovereignty_core.identity.root_of_trust import RootOfTrust
 
 __version__ = "0.1.0"
 
@@ -66,6 +67,9 @@ class SovereignAuthority:
         self,
         owner_id: str,
         policy: dict[str, Any] | None = None,
+        *,
+        root_of_trust: RootOfTrust | None = None,
+        persistent_scar_path: str | None = None,
     ) -> None:
         self._owner_id = owner_id
         self._initialized = False
@@ -79,10 +83,11 @@ class SovereignAuthority:
         self._recorder = AuditRecorder(self._ledger)
         self._loader = BundleLoader()
         self._conformance = ConformanceHarness()
-        self._identity = IdentityAdapter.create(owner_id)
+        self._identity = IdentityAdapter.create(owner_id, root_of_trust=root_of_trust)
         self._authority_evidence = EvidenceLedgerAdapter(
             identity_id=owner_id,
             root_of_trust=self._identity.root_of_trust,
+            storage_path=persistent_scar_path,
         )
         self._vault = VaultAdapter(
             owner_identity=owner_id,
