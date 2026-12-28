@@ -39,8 +39,11 @@ SCAR_EVENT_HASH_DOMAIN = b"SOVEREIGNTY-SCAR-EVENT-V1\x00"
 
 
 def _production_mode_enabled() -> bool:
-    """Return whether the explicit Sovereignty runtime environment is production."""
-    return os.environ.get("SOVEREIGNTY_ENV", "").strip().lower() == "production"
+    """Match the GateOne production gate across all supported environment selectors."""
+    return any(
+        os.environ.get(name, "").strip().lower() in {"production", "prod"}
+        for name in ("SOVEREIGNTY_ENV", "GATEONE_ENV", "ENVIRONMENT")
+    )
 
 
 class SCARLedgerError(RuntimeError):
