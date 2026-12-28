@@ -84,12 +84,15 @@ def test_v2_receipt_schema_and_ml_dsa_verification():
         claims = verify_gate_authorization_receipt_claims(receipt, **args)
         assert claims is not None
         assert claims["signature_verified"] is True
+        assert claims["hash_algorithm"] == "BLAKE3-512"
+        assert claims["signature_algorithm"] == "ML-DSA-87"
         assert claims["decision"] == "ALLOW"
         assert claims["identity_id"] == "owner:device"
         assert claims["authorization_id"] == "auth-1"
         assert claims["provenance_sequence"] == 12
         assert claims["task_digest"] == _task_digest()
         assert claims["capability"] == "cap-read"
+        assert claims["capability_id"] == "cap-read"
 
 
 def test_receipt_rejects_task_digest_capability_audience_and_signature_tampering():

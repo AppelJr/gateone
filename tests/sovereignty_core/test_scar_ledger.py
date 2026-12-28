@@ -247,3 +247,13 @@ def test_event_metadata_is_immutable_and_export_is_detached():
     with pytest.raises(TypeError):
         event.metadata["nested"]["value"] = "tampered"
     assert event.to_dict()["metadata"]["nested"]["value"] == "original"
+
+
+
+def test_new_scar_events_declare_blake3_512_chain_profile():
+    ledger = _ledger()
+    event = ledger.append_event("BLAKE3_PROFILE_CHECK", actor=SCARActor.DEVICE)
+
+    assert event.hash_algorithm == "BLAKE3-512"
+    assert len(event.event_hash) == 128
+    assert ledger.verify_integrity() is True
