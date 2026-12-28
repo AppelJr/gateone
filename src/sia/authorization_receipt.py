@@ -242,10 +242,13 @@ def verify_gate_authorization_receipt_claims(
     return {
         "signature_verified": True,
         "issuer": receipt["issuer"],
+        "hash_algorithm": receipt["hash_algorithm"],
+        "signature_algorithm": receipt["signature_algorithm"],
         "decision": "ALLOW",
         "task_id": receipt["task_id"],
         "task_digest": receipt["task_digest"],
         "capability": receipt["capability_id"],
+        "capability_id": receipt["capability_id"],
         "authorization_id": receipt["authorization_id"],
         "identity_id": receipt["identity_id"],
         "provenance_sequence": receipt["provenance_sequence"],

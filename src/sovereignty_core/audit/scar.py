@@ -14,6 +14,8 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import StrEnum
 from hashlib import sha3_512
+
+from blake3 import blake3
 from typing import Any
 from types import MappingProxyType
 from uuid import uuid4
@@ -61,14 +63,19 @@ class SCAREvent:
     signature: str
     event_hash: str
     metadata: Mapping[str, Any] = field(default_factory=dict)
+    hash_algorithm: str = "BLAKE3-512"
 
     def __post_init__(self) -> None:
         """Detach and freeze metadata so signed event state cannot be mutated."""
         object.__setattr__(self, "metadata", _freeze(self.metadata))
 
     def signing_document(self) -> dict[str, Any]:
-        """Return the canonical event document protected by the signature."""
-        return {
+        """Return the canonical event document protected by the signature.
+
+        Legacy SHA3-512 events omit hash_algorithm exactly as originally
+        serialized. New events carry an explicit BLAKE3-512 profile.
+        """
+        document = {
             "sequence": self.sequence,
             "event_id": self.event_id,
             "event_type": self.event_type,
@@ -80,6 +87,9 @@ class SCAREvent:
             "previous_event_hash": self.previous_event_hash,
             "metadata": _thaw(self.metadata),
         }
+        if self.hash_algorithm != "SHA3-512":
+            document["hash_algorithm"] = self.hash_algorithm
+        return document
 
     def to_dict(self) -> dict[str, Any]:
         """Return the complete serializable SCAR evidence record."""
@@ -102,7 +112,7 @@ class SCARAttestation:
     device_id: str
     signature: str
     version: int = 1
-    signature_algorithm: str = "ML-DSA-87"
+    signature_algorithm: str = "Ed25519"
 
     def signing_document(self) -> dict[str, Any]:
         """Return the canonical attestation document protected by the signature."""
@@ -168,6 +178,7 @@ class SCARLedger:
             self._events[-1].event_hash if self._events else GENESIS_EVENT_HASH
         )
         signing_document = {
+            "hash_algorithm": "BLAKE3-512",
             "sequence": sequence,
             "event_id": str(uuid4()),
             "event_type": event_type,
@@ -182,7 +193,7 @@ class SCARLedger:
         signature = self._root_of_trust.sign(
             canonical_bytes(signing_document)
         ).signature
-        event_hash = _hash_event(signing_document, signature)
+        event_hash = _hash_event(signing_document, signature, "BLAKE3-512")
         event = SCAREvent(
             sequence=sequence,
             event_id=signing_document["event_id"],
@@ -196,6 +207,7 @@ class SCARLedger:
             metadata=signing_document["metadata"],
             signature=signature,
             event_hash=event_hash,
+            hash_algorithm="BLAKE3-512",
         )
         self._events.append(event)
         return event
@@ -259,25 +271,27 @@ class SCARLedger:
         """Return detached, complete event records in append order."""
         return [event.to_dict() for event in self._events]
 
-    def get_merkle_root(self) -> MerkleTree:
-        """Build a Merkle tree over the complete append-ordered SCAR log."""
+    def get_merkle_root(self, algorithm: str = "BLAKE3-512") -> MerkleTree:
+        """Build a Merkle tree using the explicitly selected hash profile."""
         if not self._events:
             raise SCARLedgerError("Cannot attest an empty SCAR ledger")
-        return build_merkle_from_scarlog(self._canonical_events())
+        return build_merkle_from_scarlog(self._canonical_events(), algorithm=algorithm)
 
-    def prove_event(self, index: int) -> MerkleProof:
-        """Generate an inclusion proof for one append-ordered SCAR event."""
-        return generate_proof(self.get_merkle_root(), index)
+    def prove_event(
+        self, index: int, algorithm: str = "BLAKE3-512"
+    ) -> MerkleProof:
+        """Generate an inclusion proof under the selected Merkle hash profile."""
+        return generate_proof(self.get_merkle_root(algorithm=algorithm), index)
 
     def attest_merkle_root(
-        self, *, created_at: str | None = None
+        self, *, created_at: str | None = None, algorithm: str = "BLAKE3-512"
     ) -> SCARAttestation:
-        """Create a device-signed attestation for the current Merkle root."""
-        tree = self.get_merkle_root()
+        """Create a device-signed attestation for the selected Merkle profile."""
+        tree = self.get_merkle_root(algorithm=algorithm)
         document = {
             "version": 1,
             "algorithm": tree.algorithm,
-            "signature_algorithm": "ML-DSA-87",
+            "signature_algorithm": self._root_of_trust.algorithm,
             "root_hash": tree.root,
             "entry_count": len(tree.leaves),
             "created_at": created_at or _utc_timestamp(),
@@ -285,10 +299,7 @@ class SCARLedger:
             "device_id": self.device_id,
         }
         signed = self._root_of_trust.sign(canonical_bytes(document))
-        document["signature_algorithm"] = signed.algorithm
-        signed = self._root_of_trust.sign(canonical_bytes(document))
-        signature = signed.signature
-        return SCARAttestation(**document, signature=signature)
+        return SCARAttestation(**document, signature=signed.signature)
 
     def verify_attestation(self, attestation: SCARAttestation) -> bool:
         """Verify that a root attestation belongs to this ledger and device."""
@@ -302,7 +313,7 @@ class SCARLedger:
         ):
             return False
         try:
-            tree = self.get_merkle_root()
+            tree = self.get_merkle_root(algorithm=attestation.algorithm)
         except SCARLedgerError:
             return False
         return (
@@ -330,7 +341,9 @@ class SCARLedger:
                 canonical_bytes(document), event.signature
             ):
                 return False
-            if event.event_hash != _hash_event(document, event.signature):
+            if event.hash_algorithm not in {"BLAKE3-512", "SHA3-512"}:
+                return False
+            if event.event_hash != _hash_event(document, event.signature, event.hash_algorithm):
                 return False
             expected_previous_hash = event.event_hash
         return True
@@ -372,9 +385,16 @@ def _utc_timestamp() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
 
 
-def _hash_event(document: dict[str, Any], signature: str) -> str:
-    """Hash a complete signed SCAR event for append-chain linkage."""
-    return sha3_512(canonical_bytes({**document, "signature": signature})).hexdigest()
+def _hash_event(
+    document: dict[str, Any], signature: str, hash_algorithm: str = "BLAKE3-512"
+) -> str:
+    """Hash a signed SCAR event under its declared, non-interchangeable profile."""
+    payload = canonical_bytes({**document, "signature": signature})
+    if hash_algorithm == "BLAKE3-512":
+        return blake3(payload).hexdigest(length=64)
+    if hash_algorithm == "SHA3-512":
+        return sha3_512(payload).hexdigest()
+    raise SCARLedgerError(f"Unsupported SCAR hash profile: {hash_algorithm}")
 
 
 def _freeze(value: Any) -> Any:
