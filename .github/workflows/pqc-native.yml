@@ -27,11 +27,21 @@ jobs:
         with:
           submodules: false
 
-      - name: Initialize only production-candidate source pins
-        run: |
-          git submodule update --init --depth 1 \
-            third_party/pqc/mlkem-native \
-            third_party/pqc/mldsa-native
+      - name: Checkout owner-pinned ML-KEM native source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: AppelJr/mlkem-native
+          ref: 898f07f8b746e00d9dc03a113dc93f39fa74b9e5
+          path: third_party/pqc/mlkem-native
+          token: ${{ github.token }}
+
+      - name: Checkout owner-pinned ML-DSA native source
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          repository: AppelJr/mldsa-native
+          ref: 7620607ac4c3333ddc46b1bfc0c4930f648d141f
+          path: third_party/pqc/mldsa-native
+          token: ${{ github.token }}
 
       - name: Show pinned source revisions
         run: |
