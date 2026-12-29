@@ -120,6 +120,7 @@ def test_receipt_rejects_task_digest_capability_audience_and_signature_tampering
         assert verify_gate_authorization_receipt(
             receipt, public_key_b64=public_key_b64,
             expected_task_id="task-1", expected_task_digest="a" * 128,
+            expected_capability_id="cap-read",
             expected_audience="devassist420", now=now,
         ) is True
         tampered = dict(receipt)
@@ -127,17 +128,20 @@ def test_receipt_rejects_task_digest_capability_audience_and_signature_tampering
         assert verify_gate_authorization_receipt(
             tampered, public_key_b64=public_key_b64,
             expected_task_id="task-1", expected_task_digest="a" * 128,
+            expected_capability_id="cap-read",
             expected_audience="devassist420", now=now,
         ) is False
         assert verify_gate_authorization_receipt(
             receipt, public_key_b64=public_key_b64,
             expected_task_id="task-1",
             expected_task_digest="a" * 128,
+            expected_capability_id="cap-read",
             expected_audience="untrusted-client", now=now,
         ) is False
         assert verify_gate_authorization_receipt(
             receipt, public_key_b64=public_key_b64,
             expected_task_id="other-task", expected_task_digest="a" * 128,
+            expected_capability_id="cap-read",
             expected_audience="devassist420", now=now,
         ) is False
 
