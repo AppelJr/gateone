@@ -71,7 +71,7 @@ def issue_gate_authorization_receipt(
     *,
     task_id: str,
     task_digest: str,
-    actor_id: str,
+    identity_id: str,
     scopes: tuple[str, ...] | list[str],
     signer: Signer | None,
     audiences: tuple[str, ...] = ("sovereignty-ai-gate", "devassist420", "sovereignty-ai-studio", "git-sovereign"),
@@ -86,15 +86,20 @@ def issue_gate_authorization_receipt(
         raise AuthorizationReceiptError("Gate decision is not ALLOW")
     capability_id = getattr(decision, "capability_id", None)
     policy_hash = getattr(decision, "policy_hash", None)
-    evidence_sequence = getattr(decision, "evidence_sequence", None)
-    if not all(isinstance(v, str) and v.strip() for v in (task_id, actor_id, capability_id, policy_hash)):
-        raise AuthorizationReceiptError("task, actor, capability, and policy bindings are required")
+    provenance_sequence = getattr(decision, "evidence_sequence", None)
+    if not all(isinstance(v, str) and v.strip() for v in (task_id, identity_id, capability_id, policy_hash)):
+        raise AuthorizationReceiptError("task, identity, capability, and policy bindings are required")
     if (
         not isinstance(task_digest, str)
-        or not task_digest.startswith("blake3-512:")
-        or not _HEX_512.fullmatch(task_digest[len("blake3-512:"):])
+        or not _HEX_512.fullmatch(task_digest)
     ):
         raise AuthorizationReceiptError("exact Genesis BLAKE3-512 task digest is required")
+    if provenance_sequence is not None and (
+        isinstance(provenance_sequence, bool)
+        or not isinstance(provenance_sequence, int)
+        or provenance_sequence < 0
+    ):
+        raise AuthorizationReceiptError("provenance sequence must be a non-negative integer or null")
     if not isinstance(scopes, (tuple, list)) or not scopes or not all(
         isinstance(scope, str) and scope.strip() for scope in scopes
     ):
@@ -146,6 +151,7 @@ def verify_gate_authorization_receipt(
     public_key_b64: str,
     expected_task_id: str,
     expected_task_digest: str,
+    expected_capability_id: str,
     expected_audience: str,
     now: datetime | None = None,
     max_clock_skew_seconds: int = 30,
@@ -154,8 +160,8 @@ def verify_gate_authorization_receipt(
     try:
         required = {
             "schema_version", "hash_algorithm", "signature_algorithm", "issuer",
-            "audiences", "task_id", "task_digest", "authorization_id", "allowed", "actor_id",
-            "capability_id", "scopes", "policy_hash", "evidence_sequence",
+            "audiences", "task_id", "task_digest", "authorization_id", "allowed", "identity_id",
+            "capability_id", "scopes", "policy_hash", "provenance_sequence",
             "issued_at", "expires_at", "digest", "signature_b64",
         }
         if not isinstance(receipt, Mapping) or set(receipt) != required:
@@ -170,8 +176,8 @@ def verify_gate_authorization_receipt(
             receipt["task_id"] != expected_task_id
             or receipt["task_digest"] != expected_task_digest
             or not isinstance(expected_task_digest, str)
-            or not expected_task_digest.startswith("blake3-512:")
-            or not _HEX_512.fullmatch(expected_task_digest[len("blake3-512:"):])
+            or not _HEX_512.fullmatch(expected_task_digest)
+            or receipt["capability_id"] != expected_capability_id
             or expected_audience not in receipt["audiences"]
         ):
             return False
