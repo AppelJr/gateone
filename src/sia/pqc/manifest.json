@@ -15,7 +15,7 @@
     },
     {
       "id": "mldsa-native",
-      "repository": "Sovereignty-0ne/mldsa-native",
+      "repository": "AppelJr/mldsa-native",
       "submodule_path": "third_party/pqc/mldsa-native",
       "pinned_commit": "7620607ac4c3333ddc46b1bfc0c4930f648d141f",
       "role": "FIPS204 ML-DSA candidate",
@@ -23,7 +23,7 @@
     },
     {
       "id": "BLAKE3-QResist",
-      "repository": "Sovereignty-0ne/BLAKE3-QResist",
+      "repository": "AppelJr/BLAKE3-QResist",
       "submodule_path": "third_party/hash/blake3-qresist",
       "pinned_commit": "3eaeefa52bd906d24cf0357999d1d00b172ca57e",
       "role": "BLAKE3 integrity hashing only",
@@ -31,7 +31,7 @@
     },
     {
       "id": "mlkem-libjade",
-      "repository": "Sovereignty-0ne/mlkem-libjade",
+      "repository": "AppelJr/mlkem-libjade",
       "submodule_path": "third_party/research/mlkem-libjade",
       "pinned_commit": "c2380886a0d644266661e702d5000027df095a2b",
       "role": "Quarantined ML-KEM comparison",
@@ -39,7 +39,7 @@
     },
     {
       "id": "tsc",
-      "repository": "Sovereignty-0ne/tsc",
+      "repository": "AppelJr/tsc",
       "submodule_path": "third_party/governance/pqcp-tsc",
       "pinned_commit": "473f9313c6251d179e566fdb4bb22fc1abcf4a05",
       "role": "Governance reference only",
@@ -47,7 +47,7 @@
     },
     {
       "id": "slhdsa-c",
-      "repository": "Sovereignty-0ne/slhdsa-c",
+      "repository": "AppelJr/slhdsa-c",
       "submodule_path": "third_party/research/slhdsa-c",
       "pinned_commit": "47451432bb04faf8217ffe8a961a75b542bf88e8",
       "role": "Quarantined SLH-DSA research",
@@ -55,7 +55,7 @@
     },
     {
       "id": "swift-crypto",
-      "repository": "Sovereignty-0ne/swift-crypto",
+      "repository": "AppelJr/swift-crypto",
       "submodule_path": "third_party/support/swift-crypto",
       "pinned_commit": "9f96b82711cc4ce5816343c02eccd5ad907972d3",
       "role": "Supporting Swift crypto library",
@@ -63,7 +63,7 @@
     },
     {
       "id": "Genesis",
-      "repository": "Sovereignty-0ne/Genesis",
+      "repository": "AppelJr/Genesis",
       "submodule_path": "third_party/provenance/genesis",
       "pinned_commit": "9133088b24c3d9e076a4391abb4ceb105651875c",
       "role": "Origin and provenance envelope",
