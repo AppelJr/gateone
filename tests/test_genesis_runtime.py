@@ -185,6 +185,7 @@ def test_authorized_genesis_v3_issues_a_verifiable_downstream_receipt(tmp_path):
             public_key_b64=public_key_b64,
             expected_task_id=envelope["envelope_id"],
             expected_task_digest=digest,
+            expected_capability_id="cap-test",
             expected_audience="devassist420",
             now=now,
         ) is True
@@ -194,6 +195,7 @@ def test_authorized_genesis_v3_issues_a_verifiable_downstream_receipt(tmp_path):
             public_key_b64=public_key_b64,
             expected_task_id=envelope["envelope_id"],
             expected_task_digest=digest,
+            expected_capability_id="cap-test",
             expected_audience="devassist420",
             now=now,
         ) is False
