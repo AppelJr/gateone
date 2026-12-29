@@ -22,7 +22,7 @@ Genesis constructs provenance and a route proposal. It does not authorize or cre
 6. Bind actor, intent, target, and scope to the Gate request and capability.
 7. Atomically reserve the envelope ID against replay.
 8. Delegate the final decision to `SovereignAuthority.authorize_operation`.
-9. Issue Gate authorization receipt v2 only after ALLOW. The signed receipt carries the exact `blake3-512:<Genesis digest>` task binding, actor, capability, scopes, audience, policy hash, evidence sequence, and short expiry.
+9. Issue Gate authorization receipt v2 only after ALLOW. The signed receipt carries the exact 128-character Genesis BLAKE3-512 digest in `task_digest`; `hash_algorithm` identifies the digest profile. Identity (`identity_id`), capability, scopes, audience, policy hash, provenance sequence, and short expiry are separately bound.
 10. Persist denials in the local BLAKE3-512 hash-chained denial stream.
 
 Any failed or unavailable check denies. Genesis never overrides a Gate decision.
@@ -43,7 +43,7 @@ Production status remains **NOT_SECURITY_APPROVED** until the actual owner key c
 ## Downstream receipt v2
 
 - Schema: `sovereignty.gate.authorization.v2`.
-- The signed payload includes `task_digest` as `blake3-512:<128 lowercase hex>`.
+- The signed payload includes `task_digest` as the exact 128-character lowercase hexadecimal Genesis digest. The separate `hash_algorithm` field is `BLAKE3-512`.
 - The task digest is the exact Genesis v3 unsigned-envelope digest; it is not a newly generated hash of a transformed task object.
 - A downstream verifier must check both `task_id` and `task_digest`, as well as issuer, audience, capability, scopes, signature, and expiry.
 - Receipt v1 is not accepted by the v2 verifier. A task-ID-only receipt cannot authorize a different envelope with the same ID.
