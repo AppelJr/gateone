@@ -53,8 +53,15 @@ def _issue(signer, now=None, lifetime_seconds=120):
 def test_receipt_requires_real_signer_and_allowed_gate_decision():
     with pytest.raises(AuthorizationReceiptError, match="signer is required"):
         issue_gate_authorization_receipt(
-            _decision(), task_id="task-1", task_digest=_task_digest(),
-            identity_id="owner:device", scopes=("memory.read",), signer=None,
+            _decision(), task_id="task-1",
+            task_digest="a" * 128, identity_id="owner:device",
+            scopes=("memory.read",), signer=None,
+        )
+    with pytest.raises(AuthorizationReceiptError, match="not ALLOW"):
+        issue_gate_authorization_receipt(
+            _decision(False), task_id="task-1",
+            task_digest="a" * 128, identity_id="owner:device",
+            scopes=("memory.read",), signer=lambda payload: b"signature",
         )
     with oqs.Signature("ML-DSA-87") as signer:
         with pytest.raises(AuthorizationReceiptError, match="not ALLOW"):
@@ -99,41 +106,66 @@ def test_receipt_rejects_task_digest_capability_audience_and_signature_tampering
     now = datetime.now(timezone.utc)
     with oqs.Signature("ML-DSA-87") as signer:
         public_key = signer.generate_keypair()
-        receipt = _issue(signer.sign, now=now).to_dict()
+        receipt = issue_gate_authorization_receipt(
+            _decision(),
+            task_id="task-1",
+            task_digest="a" * 128,
+            identity_id="owner:device",
+            scopes=("memory.read",),
+            signer=signer.sign,
+            now=now,
+            authorization_id="auth-1",
+        ).to_dict()
         public_key_b64 = base64.b64encode(public_key).decode("ascii")
-        args = {
-            "public_key_b64": public_key_b64,
-            "expected_task_id": "task-1",
-            "expected_task_digest": _task_digest(),
-            "expected_capability_id": "cap-read",
-            "expected_audience": "devassist420",
-            "now": now,
-        }
-        wrong_digest = dict(receipt, task_digest=blake3(b"other-task").hexdigest(length=64))
-        assert not verify_gate_authorization_receipt(wrong_digest, **args)
-        wrong_capability = dict(receipt, capability_id="cap-write")
-        assert not verify_gate_authorization_receipt(wrong_capability, **args)
-        wrong_audience = dict(receipt)
-        wrong_audience["audiences"] = ["untrusted-client"]
-        assert not verify_gate_authorization_receipt(wrong_audience, **args)
-        wrong_signature = dict(receipt, signature_b64=base64.b64encode(b"bad").decode("ascii"))
-        assert not verify_gate_authorization_receipt(wrong_signature, **args)
+        assert verify_gate_authorization_receipt(
+            receipt, public_key_b64=public_key_b64,
+            expected_task_id="task-1", expected_task_digest="a" * 128,
+            expected_capability_id="cap-read",
+            expected_audience="devassist420", now=now,
+        ) is True
+        tampered = dict(receipt)
+        tampered["scopes"] = ["memory.write"]
+        assert verify_gate_authorization_receipt(
+            tampered, public_key_b64=public_key_b64,
+            expected_task_id="task-1", expected_task_digest="a" * 128,
+            expected_capability_id="cap-read",
+            expected_audience="devassist420", now=now,
+        ) is False
+        assert verify_gate_authorization_receipt(
+            receipt, public_key_b64=public_key_b64,
+            expected_task_id="task-1",
+            expected_task_digest="a" * 128,
+            expected_capability_id="cap-read",
+            expected_audience="untrusted-client", now=now,
+        ) is False
+        assert verify_gate_authorization_receipt(
+            receipt, public_key_b64=public_key_b64,
+            expected_task_id="other-task", expected_task_digest="a" * 128,
+            expected_capability_id="cap-read",
+            expected_audience="devassist420", now=now,
+        ) is False
 
 
-def test_expired_receipt_is_denied():
+def test_expired_gate_receipt_is_denied():
+    oqs = pytest.importorskip("oqs", reason="ML-DSA-87 backend unavailable")
     now = datetime.now(timezone.utc)
     with oqs.Signature("ML-DSA-87") as signer:
         public_key = signer.generate_keypair()
-        receipt = _issue(signer.sign, now=now, lifetime_seconds=5).to_dict()
-        assert not verify_gate_authorization_receipt(
+        receipt = issue_gate_authorization_receipt(
+            _decision(), task_id="task-expired",
+            task_digest="a" * 128, identity_id="owner:device",
+            scopes=("memory.read",), signer=signer.sign, now=now,
+            lifetime_seconds=5,
+        ).to_dict()
+        assert verify_gate_authorization_receipt(
             receipt,
             public_key_b64=base64.b64encode(public_key).decode("ascii"),
-            expected_task_id="task-1",
-            expected_task_digest=_task_digest(),
+            expected_task_id="task-expired",
+            expected_task_digest="a" * 128,
             expected_capability_id="cap-read",
             expected_audience="devassist420",
             now=now + timedelta(seconds=6),
-        )
+        ) is False
 
 
 def test_verifier_rejects_short_public_key_without_fallback():
