@@ -7,8 +7,8 @@
     "authority": "Human Owner is the root decision authority. GateOne alone issues the final task-bound authorization decision and signed authorization receipt. Sovereignty-AI-Gate consumes and enforces that receipt but cannot mint or widen it. Risk Engine returns risk assessment evidence and cannot grant execution.",
     "council": "evaluation only; never authorization",
     "watchdog": "independent read-only health/integrity monitor",
-    "scar": "New GateOne and DevAssist420 SCAR events use BLAKE3-512. Existing SHA3-512 records are read/verified as legacy and never rewritten. GitSovereign repository-operation evidence uses its BLAKE3-512 integrity chain. ULPA BLAKE3-256 accounting remains a separate ledger and is not a SCAR replacement.",
-    "network": "Every network path requires explicit policy and a per-lane egress allowlist. DevAssist420's current inference adapter accepts loopback HTTP only.",
+    "scar": "New Sovereignty application integrity chains use BLAKE3. GateOne and DevAssist420 new SCAR events use BLAKE3-512; legacy SHA3-512 SCAR records remain read/verify-only. GitSovereign and ULPA application/financial ledgers use BLAKE3. SHA-256 is restricted to exact-byte YAML/YML workflow-file integrity checks, with read-only legacy verification only for pre-existing unversioned records whose historical SHA-256 profile is established.",
+    "network": "LOCAL/HYBRID/ONLINE only through explicit policy and per-lane egress allowlist",
     "promotion": "agent branch -> review -> Collaboration -> validation -> owner-approved main/release"
   },
   "provider_lanes": [
@@ -209,6 +209,7 @@
       "role": "per_invocation_provider_usage_and_cost_accounting_blake3_application_chain_separate_from_scar"
     }
   ],
+  "hash_policy_id": "SOV-CRYPTO-HASH-BOUNDARY/1.0.0",
   "hash_profiles": {
     "genesis_task_envelope": "BLAKE3-512",
     "gateone_scar_new_events": "BLAKE3-512",
@@ -219,6 +220,10 @@
     "ulpa_accounting": "BLAKE3-256",
     "risk_engine_task_digest": "BLAKE3-512_EXACT_GENESIS_V3_DIGEST_PASSTHROUGH_NO_REHASH",
     "yaml_yml_workflow_file_integrity": "SHA-256_EXACT_BYTES_ONLY",
+    "ulpa_invocation_accounting": "BLAKE3-256",
+    "ulpa_financial_accounting": "BLAKE3-256",
+    "yaml_yml_workflow_file_integrity": "SHA-256_EXACT_BYTES_ONLY",
+    "legacy_ulpa_sha256_records": "READ_VERIFY_ONLY_NO_NEW_APPENDS",
     "ulpa_legacy_unversioned_blake3": "READ_VERIFY_ONLY",
     "ulpa_legacy_unversioned_sha256": "READ_VERIFY_ONLY_NO_NEW_APPENDS",
     "gitsov_ssdf_watchdog_event": "BLAKE3-256"
