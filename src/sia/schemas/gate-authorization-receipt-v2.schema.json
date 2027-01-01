@@ -1,0 +1,109 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://sovereignty.invalid/schemas/gate-authorization-receipt-v2.schema.json",
+  "title": "GateOne Authorization Receipt v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "hash_algorithm",
+    "signature_algorithm",
+    "issuer",
+    "audiences",
+    "task_id",
+    "task_digest",
+    "authorization_id",
+    "allowed",
+    "identity_id",
+    "capability_id",
+    "scopes",
+    "policy_hash",
+    "provenance_sequence",
+    "issued_at",
+    "expires_at",
+    "digest",
+    "signature_b64"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "sovereignty.gate.authorization.v2"
+    },
+    "hash_algorithm": {
+      "const": "BLAKE3-512"
+    },
+    "signature_algorithm": {
+      "const": "ML-DSA-87"
+    },
+    "issuer": {
+      "const": "gateone"
+    },
+    "audiences": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "authorization_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "allowed": {
+      "const": true
+    },
+    "identity_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "capability_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scopes": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "policy_hash": {
+      "type": "string",
+      "minLength": 1
+    },
+    "provenance_sequence": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "issued_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "digest": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{128}$"
+    },
+    "signature_b64": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

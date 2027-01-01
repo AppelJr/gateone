@@ -69,7 +69,7 @@ def build_sbom() -> dict[str, object]:
     components.sort(key=lambda item: (item["ecosystem"], item["name"]))
     return {
         "schema": "Sovereignty-AI-Gate-SBOM-v1",
-        "repository": "AppelJr/gateone",
+        "repository": "Sovereignty-0ne/gateone",
         "components": components,
         "verification": {
             "pyproject.toml.sha256": _sha256(PYPROJECT),

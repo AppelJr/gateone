@@ -10,7 +10,8 @@ readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.12"
 dependencies = [
-    "cryptography==49.0.0",
+    "cryptography==50.0.2",
+    "blake3==1.0.11",
 ]
 
 [project.optional-dependencies]
@@ -20,7 +21,7 @@ dev = [
     "jsonschema==4.26.0",
 ]
 pqc = [
-    "liboqs-python==0.15.0",
+    "liboqs-python==0.17.0",
 ]
 
 [tool.setuptools.packages.find]
@@ -40,3 +41,6 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 fail_under = 70
+
+[tool.setuptools.package-data]
+sia = ["schemas/*.json", "pqc/*.json"]

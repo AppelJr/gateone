@@ -1,38 +1,29 @@
 S-001C — MCP Authority Enforcement
 
-Verdict: FAIL — Based on the supplied implementation, authority integration is not demonstrated.
+Status: PARTIAL — NOT PRODUCTION CLEARED
 
-Audit criterion: Privileged MCP operations are expected to participate in the same authority and evidence pipeline used by other governed execution paths.
+The original finding correctly identified that privileged MCP operations needed to use the unified authority and evidence pipeline. The current source has that pipeline, but the production identity/capability trust-provider composition is still absent.
 
-Scope: This finding is based solely on the reviewed `mcp_server.py` implementation and accompanying tests. It is not a repository-wide certification or a conclusion about files, branches, or implementations that were not inspected.
+## Confirmed in current implementation
 
-Evidence
+- `mcp_server.py` delegates tool calls to `MCPAuthorityAdapter`.
+- `MCPAuthorityAdapter.call_tool` constructs an `OperationRequest`, calls `SovereignAuthority.authorize_operation`, and records both denied and completed operations through `AuditRecorder`.
+- The workspace executor remains read-only, workspace-confined, bounded, and rejects hidden/sensitive paths.
+- The adapter now accepts only process-local trusted resolver callbacks for identity, capability, and parent capability.
+- Caller-supplied JSON identity fields such as `identity_id` and `verified: true` are no longer converted into trusted `IdentityContext` objects.
+- Caller-supplied capability dictionaries are no longer converted into Gate `CapabilityRecord` objects.
+- Resolver exceptions or wrong return types fail closed and are reflected in the audit payload.
+- With no trusted resolver configured, privileged workspace calls are denied. This is the default behavior.
 
-- Confirmed: Offline-by-default behavior, workspace confinement, path-traversal defense, bounded reads, no shell execution, and no visible network or credential handling.
-- Confirmed: No visible integration with `AuthorityGate`, `OperationRequest`, `RequestContext`, `AuthorizationDecision`, or SIA audit recording in the supplied implementation.
-- Not demonstrated: Identity enforcement, capability validation, policy evaluation, and centralized governance evidence.
-- Unverified: Repository-wide hidden/sensitive-file protections and the existence of `workspace_analyze` or `workspace_repo_status`, because the supplied implementation and tests are inconsistent.
+## Remaining production blockers
 
-Recommendation
+- A production identity resolver backed by the owner-authorized local session/device identity mechanism is not wired into the server composition root.
+- A production capability and parent-capability resolver backed by Gate-issued, revocable capability records is not wired into the server composition root.
+- The tests use in-memory resolver registries only; they do not prove production identity proof, key custody, capability issuance, revocation, or device binding.
+- Consequently, default MCP workspace tools remain unavailable (DENY) until the real trust providers are supplied. Do not bypass this by restoring JSON identity/capability coercion.
 
-One architecture consistent with the repository’s documented governance model is to route MCP requests through the same authority and evidence pipeline used by other privileged operations while preserving the existing filesystem safeguards:
+## Required next implementation
 
-```text
-JSON-RPC
-    ↓
-MCP Adapter
-    ↓
-OperationRequest
-    ↓
-AuthorityGate
-    ↓
-AuthorizationDecision
-    ↓
-WorkspaceToolExecutor
-    ↓
-AuditRecorder
-    ↓
-Response
-```
+Wire the production-local identity, capability, and parent-capability resolvers into the server composition root. Verify owner/device binding, signature or equivalent trusted session proof, scope, expiry, revocation, parent lineage, and issuer authority before returning typed Gate objects. Preserve the existing `AuthorityGate → AuthorizationDecision → WorkspaceExecutor → AuditRecorder` path. Then run adversarial tests against the actual providers and re-audit S-001C.
 
-This remains implementation-neutral. It defines the required security property—privileged MCP operations must participate in the unified authority and evidence pipeline—without prescribing one implementation strategy.
+This finding is not marked PASS. The adapter unit tests are not a repository-wide security certification or proof of production trust-provider deployment.

@@ -12,6 +12,7 @@ from sovereignty_core.audit.merkle import (
     hash_pair,
     verify_merkle_proof,
 )
+from sovereignty_core.audit.persistent_scar import PersistentSCARLedger
 from sovereignty_core.audit.scar import (
     GENESIS_EVENT_HASH,
     SCARActor,
@@ -31,6 +32,7 @@ __all__ = [
     "SCARAttestation",
     "SCAREvent",
     "SCARLedger",
+    "PersistentSCARLedger",
     "SCARLedgerError",
     "assert_scar_invariants",
     "build_merkle_from_audit_ledger",

@@ -9,7 +9,7 @@ services:
     container_name: sia_dashboard
     user: "1001:1001"
     ports:
-      - "9898:9898"
+      - "127.0.0.1:9898:9898"
     restart: unless-stopped
     read_only: true
     tmpfs:
@@ -23,6 +23,11 @@ services:
       - sia_state:/app/state
     networks:
       - sia_internal
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9898/', timeout=2)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
 
 volumes:
   sia_state:

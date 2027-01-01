@@ -15,6 +15,7 @@ Covers:
 from __future__ import annotations
 
 import pytest
+from blake3 import blake3
 
 from sia.audit.ledger import AuditLedger
 from sovereignty_core.audit.merkle import (
@@ -38,7 +39,7 @@ def _entry(n: int) -> dict:
         "timestamp": f"2026-07-14T00:00:0{n}Z",
         "event": "MEMORY_APPEND",
         "actor": f"device_key_{n}",
-        "payload_hash": "a" * 64,
+        "payload_hash": "a" * 128,
         "sequence": n,
     }
 
@@ -251,7 +252,7 @@ def test_proof_out_of_range_raises():
 
 def test_build_from_audit_ledger_matches_dict_path():
     ledger = AuditLedger()
-    ledger.append("scar.memory_append", {"payload_hash": "a" * 64}, actor_id="device:1")
+    ledger.append("scar.memory_append", {"payload_hash": "a" * 128}, actor_id="device:1")
     ledger.append("scar.delegation_issued", {"token_id": "tok-1"}, actor_id="device:1")
 
     tree_ledger = build_merkle_from_audit_ledger(ledger)
@@ -282,4 +283,11 @@ def test_audit_ledger_bridge_proof_verifies():
 
 def test_tree_algorithm_field():
     tree = build_merkle_from_scarlog(_scarlog(2))
+    assert tree.algorithm == "BLAKE3-512"
+
+
+def test_legacy_sha3_merkle_profile_remains_verifiable():
+    tree = build_merkle_from_scarlog(_scarlog(3), algorithm="SHA3-512")
     assert tree.algorithm == "SHA3-512"
+    for index in range(len(tree.leaves)):
+        assert verify_merkle_proof(generate_proof(tree, index)) is True

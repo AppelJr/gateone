@@ -1,0 +1,48 @@
+{
+  "schema_version": "1.0",
+  "status": "PINNED_FOR_REVIEW_NOT_PRODUCTION_APPROVED",
+  "repositories": [
+    {
+      "name": "mlkem-native",
+      "url": "https://github.com/AppelJr/mlkem-native.git",
+      "commit": "898f07f8b746e00d9dc03a113dc93f39fa74b9e5",
+      "role": "primary ML-KEM-768 KEM backend",
+      "license": "per-file SPDX; upstream states Apache-2.0 OR ISC OR MIT for core source, with exceptions",
+      "production_gate": "independent build, test, license and security review"
+    },
+    {
+      "name": "mlkem-libjade",
+      "url": "https://github.com/AppelJr/mlkem-libjade.git",
+      "commit": "c2380886a0d644266661e702d5000027df095a2b",
+      "role": "high-assurance ML-KEM research/reference candidate; not selected as runtime backend",
+      "license": "Apache-2.0",
+      "known_limitation": "upstream README says FIPS 203 public-key validation is not yet implemented",
+      "production_gate": "do not use for untrusted public keys until validation gap is resolved and independently reviewed"
+    },
+    {
+      "name": "slhdsa-c",
+      "url": "https://github.com/AppelJr/slhdsa-c.git",
+      "commit": "47451432bb04faf8217ffe8a961a75b542bf88e8",
+      "role": "separate SLH-DSA signature research/reference candidate; not a KEM and not a replacement for ML-DSA-87",
+      "license": "per-file SPDX; upstream README lists Apache-2.0 OR ISC OR MIT",
+      "known_limitation": "upstream README explicitly says work in progress and not recommended for production or sensitive data",
+      "production_gate": "reference/inventory only"
+    },
+    {
+      "name": "tsc",
+      "url": "https://github.com/AppelJr/tsc.git",
+      "commit": "473f9313c6251d179e566fdb4bb22fc1abcf4a05",
+      "role": "PQ Code Package Technical Steering Committee governance and process material",
+      "license": "root LICENSE not found during inspection; verify individual file terms before redistribution",
+      "production_gate": "documentation/reference only; not linked into runtime"
+    }
+  ],
+  "policy": {
+    "network_during_build": false,
+    "floating_refs_allowed": false,
+    "runtime_downloads_allowed": false,
+    "automatic_algorithm_fallback": false,
+    "production_enabled": false,
+    "secret_material_in_audit": false
+  }
+}

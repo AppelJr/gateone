@@ -1,0 +1,583 @@
+{
+  "legal_compatibility_opinion": false,
+  "npm": {
+    "components": [
+      {
+        "license": "MIT",
+        "name": "@eslint-community/eslint-utils",
+        "version": "4.9.1"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@eslint-community/eslint-utils/node_modules/eslint-visitor-keys",
+        "version": "3.4.3"
+      },
+      {
+        "license": "MIT",
+        "name": "@eslint-community/regexpp",
+        "version": "4.12.2"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@eslint/config-array",
+        "version": "0.21.2"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@eslint/config-helpers",
+        "version": "0.4.2"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@eslint/core",
+        "version": "0.17.0"
+      },
+      {
+        "license": "MIT",
+        "name": "@eslint/eslintrc",
+        "version": "3.3.6"
+      },
+      {
+        "license": "MIT",
+        "name": "@eslint/js",
+        "version": "9.39.5"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@eslint/object-schema",
+        "version": "2.1.7"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@eslint/plugin-kit",
+        "version": "0.4.1"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@humanfs/core",
+        "version": "0.19.2"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@humanfs/node",
+        "version": "0.16.8"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@humanfs/types",
+        "version": "0.15.0"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@humanwhocodes/module-importer",
+        "version": "1.0.1"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "@humanwhocodes/retry",
+        "version": "0.4.3"
+      },
+      {
+        "license": "MIT",
+        "name": "@types/estree",
+        "version": "1.0.9"
+      },
+      {
+        "license": "MIT",
+        "name": "@types/json-schema",
+        "version": "7.0.15"
+      },
+      {
+        "license": "MIT",
+        "name": "acorn",
+        "version": "8.17.0"
+      },
+      {
+        "license": "MIT",
+        "name": "acorn-jsx",
+        "version": "5.3.2"
+      },
+      {
+        "license": "MIT",
+        "name": "ajv",
+        "version": "6.15.0"
+      },
+      {
+        "license": "MIT",
+        "name": "ansi-styles",
+        "version": "4.3.0"
+      },
+      {
+        "license": "Python-2.0",
+        "name": "argparse",
+        "version": "2.0.1"
+      },
+      {
+        "license": "MIT",
+        "name": "balanced-match",
+        "version": "1.0.2"
+      },
+      {
+        "license": "MIT",
+        "name": "brace-expansion",
+        "version": "1.1.16"
+      },
+      {
+        "license": "MIT",
+        "name": "callsites",
+        "version": "3.1.0"
+      },
+      {
+        "license": "MIT",
+        "name": "chalk",
+        "version": "4.1.2"
+      },
+      {
+        "license": "MIT",
+        "name": "color-convert",
+        "version": "2.0.1"
+      },
+      {
+        "license": "MIT",
+        "name": "color-name",
+        "version": "1.1.4"
+      },
+      {
+        "license": "MIT",
+        "name": "concat-map",
+        "version": "0.0.1"
+      },
+      {
+        "license": "MIT",
+        "name": "cross-spawn",
+        "version": "7.0.6"
+      },
+      {
+        "license": "MIT",
+        "name": "debug",
+        "version": "4.4.3"
+      },
+      {
+        "license": "MIT",
+        "name": "deep-is",
+        "version": "0.1.4"
+      },
+      {
+        "license": "MIT",
+        "name": "escape-string-regexp",
+        "version": "4.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "eslint",
+        "version": "9.39.5"
+      },
+      {
+        "license": "BSD-2-Clause",
+        "name": "eslint-scope",
+        "version": "8.4.0"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "eslint-visitor-keys",
+        "version": "4.2.1"
+      },
+      {
+        "license": "BSD-2-Clause",
+        "name": "espree",
+        "version": "10.4.0"
+      },
+      {
+        "license": "BSD-3-Clause",
+        "name": "esquery",
+        "version": "1.7.0"
+      },
+      {
+        "license": "BSD-2-Clause",
+        "name": "esrecurse",
+        "version": "4.3.0"
+      },
+      {
+        "license": "BSD-2-Clause",
+        "name": "estraverse",
+        "version": "5.3.0"
+      },
+      {
+        "license": "BSD-2-Clause",
+        "name": "esutils",
+        "version": "2.0.3"
+      },
+      {
+        "license": "MIT",
+        "name": "fast-deep-equal",
+        "version": "3.1.3"
+      },
+      {
+        "license": "MIT",
+        "name": "fast-json-stable-stringify",
+        "version": "2.1.0"
+      },
+      {
+        "license": "MIT",
+        "name": "fast-levenshtein",
+        "version": "2.0.6"
+      },
+      {
+        "license": "MIT",
+        "name": "file-entry-cache",
+        "version": "8.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "find-up",
+        "version": "5.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "flat-cache",
+        "version": "4.0.1"
+      },
+      {
+        "license": "ISC",
+        "name": "flatted",
+        "version": "3.4.2"
+      },
+      {
+        "license": "ISC",
+        "name": "glob-parent",
+        "version": "6.0.2"
+      },
+      {
+        "license": "MIT",
+        "name": "globals",
+        "version": "14.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "has-flag",
+        "version": "4.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "ignore",
+        "version": "5.3.2"
+      },
+      {
+        "license": "MIT",
+        "name": "import-fresh",
+        "version": "3.3.1"
+      },
+      {
+        "license": "MIT",
+        "name": "imurmurhash",
+        "version": "0.1.4"
+      },
+      {
+        "license": "MIT",
+        "name": "is-extglob",
+        "version": "2.1.1"
+      },
+      {
+        "license": "MIT",
+        "name": "is-glob",
+        "version": "4.0.3"
+      },
+      {
+        "license": "ISC",
+        "name": "isexe",
+        "version": "2.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "js-yaml",
+        "version": "4.3.0"
+      },
+      {
+        "license": "MIT",
+        "name": "json-buffer",
+        "version": "3.0.1"
+      },
+      {
+        "license": "MIT",
+        "name": "json-schema-traverse",
+        "version": "0.4.1"
+      },
+      {
+        "license": "MIT",
+        "name": "json-stable-stringify-without-jsonify",
+        "version": "1.0.1"
+      },
+      {
+        "license": "MIT",
+        "name": "keyv",
+        "version": "4.5.4"
+      },
+      {
+        "license": "MIT",
+        "name": "levn",
+        "version": "0.4.1"
+      },
+      {
+        "license": "MIT",
+        "name": "locate-path",
+        "version": "6.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "lodash.merge",
+        "version": "4.6.2"
+      },
+      {
+        "license": "ISC",
+        "name": "minimatch",
+        "version": "3.1.5"
+      },
+      {
+        "license": "MIT",
+        "name": "ms",
+        "version": "2.1.3"
+      },
+      {
+        "license": "MIT",
+        "name": "natural-compare",
+        "version": "1.4.0"
+      },
+      {
+        "license": "MIT",
+        "name": "optionator",
+        "version": "0.9.4"
+      },
+      {
+        "license": "MIT",
+        "name": "p-limit",
+        "version": "3.1.0"
+      },
+      {
+        "license": "MIT",
+        "name": "p-locate",
+        "version": "5.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "parent-module",
+        "version": "1.0.1"
+      },
+      {
+        "license": "MIT",
+        "name": "path-exists",
+        "version": "4.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "path-key",
+        "version": "3.1.1"
+      },
+      {
+        "license": "MIT",
+        "name": "prelude-ls",
+        "version": "1.2.1"
+      },
+      {
+        "license": "MIT",
+        "name": "punycode",
+        "version": "2.3.1"
+      },
+      {
+        "license": "MIT",
+        "name": "resolve-from",
+        "version": "4.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "shebang-command",
+        "version": "2.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "shebang-regex",
+        "version": "3.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "strip-json-comments",
+        "version": "3.1.1"
+      },
+      {
+        "license": "MIT",
+        "name": "supports-color",
+        "version": "7.2.0"
+      },
+      {
+        "license": "MIT",
+        "name": "type-check",
+        "version": "0.4.0"
+      },
+      {
+        "license": "BSD-2-Clause",
+        "name": "uri-js",
+        "version": "4.4.1"
+      },
+      {
+        "license": "ISC",
+        "name": "which",
+        "version": "2.0.2"
+      },
+      {
+        "license": "MIT",
+        "name": "word-wrap",
+        "version": "1.2.5"
+      },
+      {
+        "license": "MIT",
+        "name": "yocto-queue",
+        "version": "0.1.0"
+      }
+    ],
+    "license_labels": [
+      "Apache-2.0",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "ISC",
+      "MIT",
+      "Python-2.0"
+    ],
+    "missing_license_metadata": [],
+    "package_count": 86
+  },
+  "python": {
+    "components": [
+      {
+        "license": "MIT",
+        "name": "attrs",
+        "version": "26.1.0"
+      },
+      {
+        "license": "MIT-0",
+        "name": "cffi",
+        "version": "2.1.1"
+      },
+      {
+        "license": "Apache-2.0",
+        "name": "coverage",
+        "version": "7.17.2"
+      },
+      {
+        "license": "Apache-2.0 OR BSD-3-Clause",
+        "name": "cryptography",
+        "version": "49.0.0"
+      },
+      {
+        "license": "MIT",
+        "name": "iniconfig",
+        "version": "2.3.1"
+      },
+      {
+        "license": "MIT",
+        "name": "jsonschema",
+        "version": "4.26.0"
+      },
+      {
+        "license": "MIT",
+        "name": "jsonschema-specifications",
+        "version": "2025.9.1"
+      },
+      {
+        "license": "Apache-2.0 OR BSD-2-Clause",
+        "name": "packaging",
+        "version": "26.3"
+      },
+      {
+        "license": "MIT License",
+        "name": "pluggy",
+        "version": "1.7.0"
+      },
+      {
+        "license": "BSD-3-Clause",
+        "name": "pycparser",
+        "version": "3.12"
+      },
+      {
+        "license": "BSD-2-Clause",
+        "name": "Pygments",
+        "version": "2.21.0"
+      },
+      {
+        "license": "MIT",
+        "name": "pytest",
+        "version": "9.2.0"
+      },
+      {
+        "license": "MIT",
+        "name": "pytest-cov",
+        "version": "7.1.0"
+      },
+      {
+        "license": "MIT",
+        "name": "referencing",
+        "version": "0.37.0"
+      },
+      {
+        "license": "MIT",
+        "name": "rpds-py",
+        "version": "2026.9.1"
+      },
+      {
+        "license": "BSD 3-Clause License\n\nCopyright (c) 2026, Appel420\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its\n   contributors may be used to endorse or promote products derived from\n   this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\nIMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\nFOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\nSERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\nOR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n",
+        "name": "sovereignty-ai-gate",
+        "version": "0.1.0"
+      },
+      {
+        "license": "BSD 3-Clause License\n\nCopyright (c) 2026, Appel420\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its\n   contributors may be used to endorse or promote products derived from\n   this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\nIMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\nFOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\nSERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\nOR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n",
+        "name": "sovereignty-ai-gate",
+        "version": "0.1.0"
+      }
+    ],
+    "declared_dependencies": [
+      {
+        "group": "runtime",
+        "specifier": "cryptography==49.0.0"
+      },
+      {
+        "group": "dev",
+        "specifier": "pytest==9.2.0"
+      },
+      {
+        "group": "dev",
+        "specifier": "pytest-cov==7.1.0"
+      },
+      {
+        "group": "dev",
+        "specifier": "jsonschema==4.26.0"
+      },
+      {
+        "group": "pqc",
+        "specifier": "liboqs-python==0.15.0"
+      }
+    ],
+    "installed_package_count": 17,
+    "license_labels": [
+      "Apache-2.0",
+      "Apache-2.0 OR BSD-2-Clause",
+      "Apache-2.0 OR BSD-3-Clause",
+      "BSD 3-Clause License\n\nCopyright (c) 2026, Appel420\n\nRedistribution and use in source and binary forms, with or without\nmodification, are permitted provided that the following conditions are met:\n\n1. Redistributions of source code must retain the above copyright notice, this\n   list of conditions and the following disclaimer.\n\n2. Redistributions in binary form must reproduce the above copyright notice,\n   this list of conditions and the following disclaimer in the documentation\n   and/or other materials provided with the distribution.\n\n3. Neither the name of the copyright holder nor the names of its\n   contributors may be used to endorse or promote products derived from\n   this software without specific prior written permission.\n\nTHIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS \"AS IS\"\nAND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE\nIMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE\nDISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE\nFOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL\nDAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR\nSERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER\nCAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,\nOR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE\nOF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.\n",
+      "BSD-2-Clause",
+      "BSD-3-Clause",
+      "MIT",
+      "MIT License",
+      "MIT-0"
+    ],
+    "optional_dependencies_not_installed": [
+      "liboqs-python==0.15.0"
+    ],
+    "unknown_license_metadata": []
+  },
+  "schema": "sovereignty-license-metadata-audit-v1",
+  "scope": "installed-python-and-locked-npm-metadata",
+  "audit": {
+    "source_commit": "ffbf1557aec4f58f30cd4e22335bb58f37727863",
+    "workflow_run_id": 42739489358,
+    "workflow": "Python Tests / dependency-hardening",
+    "status": "PASS",
+    "meaning": "license metadata completeness only; no legal compatibility opinion"
+  }
+}
